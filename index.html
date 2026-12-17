@@ -1,0 +1,2686 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fizzle</title>
+<meta name="description" content="Fizzle is a free daily Magic: The Gathering trivia game inspired by Krillion. Name a card that fits each prompt; the rarer your pick, the higher your stack.">
+<meta name="keywords" content="Fizzle, Magic: The Gathering, MTG, daily trivia, card game quiz, Krillion, Scryfall">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+15&family=Silkscreen:wght@400;700&family=VT323&family=Press+Start+2P&display=swap">
+<style>
+/* Night library, single dark look. Full-bleed pixel canvas behind a HUD row and one centered panel. */
+:root{
+  --ink:#0d0a10; --panel:#1b1424; --panel-2:#251b31; --edge:#3a2a4a;
+  --cream:#efe6d2; --dim:#a99cb3; --gold:#f2b53c; --rose:#ef7e95;
+  --green:#5fbf6a; --green-bg:#1f4a2a;
+  --common:#9b94a0; --uncommon:#c3ccd4; --rare:#f2c84b; --mythic:#f0753a;
+  --f-display:"Jersey 15","Silkscreen",ui-monospace,monospace;
+  --f-label:"Silkscreen",ui-monospace,monospace;
+  --f-body:"VT323",ui-monospace,"Courier New",monospace;
+  --f-num:"Press Start 2P","VT323",ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--cream);font-family:var(--f-body);font-size:22px;overflow:hidden}
+#scene{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+.ui{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+  padding-block:max(10px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));gap:12px;pointer-events:none}
+.ui>*{pointer-events:auto}
+.ui>.stage,.ui>.hud{pointer-events:none}
+.stage>.card{pointer-events:auto}
+.px{background:var(--panel);box-shadow:0 0 0 2px var(--ink),0 0 0 4px var(--edge),4px 6px 0 4px rgba(0,0,0,.45);clip-path:polygon(0 6px,6px 6px,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 6px,100% 6px,100% calc(100% - 6px),calc(100% - 6px) calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 6px),0 calc(100% - 6px))}
+.top{width:100%;display:flex;justify-content:flex-end;gap:10px;pointer-events:none}
+.snd{pointer-events:auto;font-size:12px;padding:6px 12px;letter-spacing:.1em;background:var(--panel-2);color:var(--cream);box-shadow:inset 0 0 0 2px var(--edge)}
+.snd:active{transform:translateY(1px);box-shadow:inset 0 0 0 2px var(--edge)}
+.kofi{pointer-events:auto;display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-family:var(--f-label);font-size:12px;letter-spacing:.08em;color:var(--ink);background:var(--cream);padding:6px 12px 6px 8px;box-shadow:0 3px 0 #8f8574}
+.kofi img{height:22px;width:auto;display:block}
+.kofi:hover{filter:brightness(1.05)}
+.kofi .kf-short,.snd .kf-short{display:none}
+.kofi:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
+.hud{width:100%;max-width:1000px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:4px 6px}
+.stat{padding:8px 16px 6px;min-width:120px}
+.stat.r{justify-self:end;text-align:right}
+.stat .k{font-family:var(--f-label);font-size:11px;letter-spacing:.3em;color:var(--dim)}
+.stat .v{font-family:var(--f-num);font-size:20px;line-height:1.5;color:var(--gold);font-variant-numeric:tabular-nums}
+.stat.r .v{color:var(--rose)}
+.prog{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:10px}
+.pips{display:flex;gap:4px}
+.pip{width:16px;height:16px;background:#2a2033;box-shadow:inset 0 0 0 2px var(--ink)}
+.pip.on{background:var(--rose)}
+.heart{width:18px;height:16px;background:var(--rose);clip-path:polygon(0 12.5%,12.5% 12.5%,12.5% 0,37.5% 0,37.5% 12.5%,50% 12.5%,50% 25%,62.5% 25%,62.5% 12.5%,62.5% 12.5%,62.5% 0,87.5% 0,87.5% 12.5%,100% 12.5%,100% 50%,87.5% 50%,87.5% 62.5%,75% 62.5%,75% 75%,62.5% 75%,62.5% 87.5%,50% 87.5%,50% 100%,50% 100%,37.5% 87.5%,37.5% 87.5%,37.5% 75%,25% 75%,25% 62.5%,12.5% 62.5%,12.5% 50%,0 50%)}
+.heart.lost{background:#4a3a44}
+@media (max-width:560px){.heart{width:13px;height:12px}}
+.pip.t-common{background:var(--common)}.pip.t-uncommon{background:var(--uncommon)}.pip.t-rare{background:var(--rare)}.pip.t-mythic{background:var(--mythic)}
+.pip.t-chase{background:linear-gradient(135deg,#7ef0ff,#c38bff,#ffd36e)}.pip.t-miss{background:#4a3a44}
+.prog .k{font-family:var(--f-label);font-size:10px;letter-spacing:.3em;color:var(--dim);text-shadow:0 1px 0 var(--ink)}
+.stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0}
+.card{position:relative;width:min(700px,100%);padding:26px 30px 24px;display:flex;flex-direction:column;gap:14px;max-height:100%;overflow:auto}
+.card.shake{animation:shake .42s steps(2,end)}
+@keyframes shake{0%,100%{transform:translateX(0)}15%{transform:translateX(-10px)}30%{transform:translateX(9px)}45%{transform:translateX(-7px)}60%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
+.eyebrow{font-family:var(--f-label);font-size:13px;letter-spacing:.35em;color:var(--rose);margin:0}
+h1,h2,h3{font-family:var(--f-display);font-weight:400;margin:0;text-wrap:balance;line-height:1.15}
+h1{font-size:clamp(52px,9vw,84px);color:var(--gold);letter-spacing:.04em}
+h2{font-size:clamp(30px,4.8vw,44px)}
+h3{font-size:28px;color:var(--gold)}
+p{margin:0;line-height:1.15;max-width:60ch}
+.hint{font-family:var(--f-label);font-size:12px;letter-spacing:.2em;color:var(--dim)}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums;letter-spacing:0}
+.tiers{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.tier{padding:6px 4px;text-align:center;background:var(--panel-2);font-family:var(--f-label);font-size:10px;letter-spacing:.08em}
+.tier b{display:block;font-family:var(--f-num);font-weight:400;font-size:14px;margin-top:6px}
+.c-common{color:var(--common)}.c-uncommon{color:var(--uncommon)}.c-rare{color:var(--rare)}.c-mythic{color:var(--mythic)}
+.c-chase{background:linear-gradient(90deg,#7ef0ff,#c38bff,#ff8fd0,#ffd36e,#7ef0ff);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:holo 3s linear infinite}
+.c-miss{color:#8a7a86}
+@keyframes holo{to{background-position:200% 0}}
+button{font-family:var(--f-label);font-size:15px;letter-spacing:.15em;color:var(--ink);background:var(--gold);border:0;padding:12px 22px;cursor:pointer;box-shadow:0 4px 0 #9a6b14}
+button:hover{filter:brightness(1.08)}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #9a6b14}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
+button:disabled{background:#5a4a3a;color:#9a8f86;box-shadow:none;cursor:default}
+button.ghost{background:transparent;color:var(--cream);box-shadow:inset 0 0 0 2px var(--edge)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.field{position:relative}
+input,select{width:100%;font-family:var(--f-body);font-size:28px;color:var(--cream);background:var(--ink);border:0;box-shadow:inset 0 0 0 2px var(--edge);padding:10px 14px;border-radius:0}
+select{font-size:22px;padding:8px 10px}
+input::placeholder{color:#6a5d73}
+.ac{position:absolute;left:0;right:0;top:100%;margin:4px 0 0;padding:0;list-style:none;background:var(--panel-2);box-shadow:0 0 0 2px var(--ink);z-index:5;max-height:240px;overflow:auto}
+.ac li{padding:6px 14px;cursor:pointer;font-size:24px}
+.ac li[aria-selected="true"],.ac li:hover{background:var(--edge);color:var(--gold)}
+.nodice{position:absolute;left:0;right:0;top:2px;display:flex;justify-content:center;pointer-events:none;font-family:var(--f-display);font-weight:400;font-size:clamp(48px,9vw,84px);color:var(--rose);text-shadow:4px 4px 0 var(--ink);opacity:0}
+.nodice.show{animation:dice .9s steps(6,end)}
+@keyframes dice{0%{opacity:0;transform:scale(1.4)}15%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0}}
+.timer{height:10px;background:var(--ink);box-shadow:inset 0 0 0 2px var(--edge)}
+.timer i{display:block;height:100%;background:var(--gold);width:100%}
+.timer.low i{background:var(--rose)}
+.chip{padding:10px 22px;font-family:var(--f-label);font-size:13px;letter-spacing:.25em;color:var(--dim)}
+.chip b{color:#7ef0ff;font-family:var(--f-num);font-size:14px}
+.reveal{display:grid;grid-template-columns:150px 1fr;gap:20px;align-items:start}
+.reveal img{width:150px;border-radius:7px;display:block;background:var(--panel-2);aspect-ratio:488/680}
+.reveal>div{min-width:0;display:flex;flex-direction:column;gap:8px}
+.big{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.big .lbl{font-family:var(--f-display);font-weight:400;font-size:46px}
+.big .num{font-size:24px;padding:8px 10px 6px;background:var(--ink);line-height:1}
+.big .num small{color:var(--dim);font-family:var(--f-label);font-size:12px;margin-left:6px;letter-spacing:.15em}
+.quip{font-family:var(--f-display);font-size:30px;color:var(--cream)}
+.muted{color:var(--dim)}
+.list{display:flex;flex-direction:column;gap:2px}
+.li{display:grid;grid-template-columns:1fr auto;gap:12px;padding:8px 10px;background:var(--panel-2);align-items:baseline}
+.li .q{font-size:18px;color:var(--dim)}
+.li .a{font-size:24px;min-width:0;overflow-wrap:anywhere}
+.li .pts{font-size:15px;text-align:right}
+.browser{display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:2px solid var(--edge)}
+.browser .ctrl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.answers{max-height:360px;overflow:auto;display:flex;flex-direction:column;gap:2px;background:var(--ink);padding:4px}
+.ans{display:grid;grid-template-columns:1fr auto;gap:10px;padding:4px 10px;align-items:baseline;font-size:22px}
+.ans:nth-child(odd){background:#140f1a}
+.ans .rk{font-size:15px;color:#6a5d73;min-width:3.2em;font-family:var(--f-label)}
+.ans .nm{min-width:0;overflow-wrap:anywhere}
+.ans .pt{font-size:10px;white-space:nowrap;line-height:1.6}
+.ans.you{box-shadow:inset 3px 0 0 var(--rose);background:#2a1b2a}
+.err{color:var(--rose)}
+.sharebox{width:100%;font-family:var(--f-body);font-size:19px;line-height:1.2;color:var(--cream);background:var(--ink);border:0;box-shadow:inset 0 0 0 2px var(--edge);padding:10px 12px;resize:vertical}
+.board{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:2px solid var(--edge)}
+.board svg{width:100%;height:auto;display:block;background:var(--ink)}
+.board .big2{font-family:var(--f-display);font-size:26px}
+.stage.gone{visibility:hidden}
+.bubble{position:fixed;z-index:15;padding:12px 18px;background:var(--cream);color:var(--ink);font-family:var(--f-display);font-size:clamp(22px,3vw,32px);white-space:nowrap}
+.bubble b{color:#b0283c}
+.egg{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:10px 18px;font-family:var(--f-body);font-size:22px;color:var(--cream);max-width:calc(100% - 32px);text-align:center;pointer-events:none;opacity:0;transition:opacity .4s}
+.egg.show{opacity:1}
+.egg b{font-family:var(--f-label);font-size:11px;letter-spacing:.25em;color:var(--gold);display:block}
+.loadrow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+.load{height:8px;background:var(--ink);box-shadow:inset 0 0 0 2px var(--edge)}
+.load i{display:block;height:100%;width:0;background:#7ef0ff;transition:width .2s}
+.cal-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:18px;color:var(--dim)}
+.cal-legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:14px;height:14px;background:var(--panel-2);box-shadow:inset 0 0 0 2px var(--edge)}
+.sw.done{background:#3a2f4a}.sw.ontime{background:var(--green)}
+.cal-month{display:flex;flex-direction:column;gap:8px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal-w{font-family:var(--f-label);font-size:10px;letter-spacing:.2em;color:var(--dim);text-align:center}
+.cal-cell{min-width:0;min-height:74px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:6px;background:var(--panel-2);color:var(--cream);box-shadow:inset 0 0 0 2px var(--edge);text-align:left;letter-spacing:0}
+button.cal-cell{font-family:var(--f-body);font-size:16px;cursor:pointer}
+button.cal-cell:hover{filter:brightness(1.15)}
+button.cal-cell:active{transform:translateY(1px);box-shadow:inset 0 0 0 2px var(--edge)}
+.cal-cell.blank{background:transparent;box-shadow:none}
+.cal-cell.off{opacity:.35}
+.cal-cell.done{background:#3a2f4a}
+.cal-cell.ontime{background:var(--green-bg);box-shadow:inset 0 0 0 2px var(--green)}
+.cal-cell.today{box-shadow:inset 0 0 0 2px var(--gold)}
+.cal-cell.ontime.today{box-shadow:inset 0 0 0 2px var(--gold),inset 0 0 0 4px var(--green)}
+.cal-date{font-family:var(--f-label);font-size:11px;color:var(--dim)}
+.cal-day{font-family:var(--f-label);font-size:10px;letter-spacing:.06em}
+.cal-score{font-size:12px;margin-top:auto;color:var(--gold)}
+.cal-cell.ontime .cal-score{color:#c9f5cd}
+.coach{position:fixed;z-index:25;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));padding:18px 18px 16px;display:flex;flex-direction:column;gap:10px;background:var(--panel-2)}
+.coach.side{right:auto;bottom:auto;width:260px}
+.coach p{font-size:21px;line-height:1.2}
+.coach .eyebrow{font-size:11px}
+.coach button{padding:9px 14px;font-size:12px}
+.coach-x{position:absolute;top:8px;right:8px;padding:4px 9px!important;background:transparent;color:var(--cream);box-shadow:none;font-size:16px!important}
+.coach-x:active{transform:none;box-shadow:none}
+.coach-hl{outline:3px solid var(--gold);outline-offset:4px;animation:hl 1.2s steps(2,end) infinite}
+@keyframes hl{50%{outline-color:var(--rose)}}
+.modal{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(13,10,16,.78);
+  padding-block:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.info{width:min(720px,100%);max-height:100%}
+.info .head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.info section{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:2px solid var(--edge)}
+.info p{font-size:21px;line-height:1.2}
+.info ul{margin:0;padding-left:1.1em;font-size:21px;line-height:1.2;display:flex;flex-direction:column;gap:4px;max-width:60ch}
+.info a{color:var(--gold)}
+.notice{background:var(--ink);padding:10px 14px;box-shadow:inset 3px 0 0 var(--gold)}
+.mail{font-family:var(--f-body);font-size:26px;user-select:all;color:var(--cream)}
+@media (max-width:560px){
+  body{font-size:20px}
+  .stat{min-width:0;padding:6px 10px 4px}.stat .v{font-size:14px}.pip{width:11px;height:11px}
+  .card{padding:20px 18px}
+  .reveal{grid-template-columns:96px 1fr;gap:14px}.reveal img{width:96px}.big .lbl{font-size:30px}.big .num{font-size:18px}
+  .tiers{grid-template-columns:repeat(5,minmax(0,1fr))}.tier{font-size:8px;letter-spacing:0}
+  .browser .ctrl{grid-template-columns:1fr}
+  .kofi .kf-long,.snd .kf-long{display:none}.kofi .kf-short,.snd .kf-short{display:inline}
+}
+@media (max-width:560px){
+  .ui{gap:14px}
+  .top{justify-content:space-between;gap:8px;margin-bottom:2px}
+  .top .snd,.kofi{font-size:10px;letter-spacing:.06em;padding:8px 10px;white-space:nowrap}
+  .kofi img{height:18px}
+  .hud{gap:8px;align-items:center}
+  .prog{padding-top:0}
+  .eyebrow{font-size:11px;letter-spacing:.2em}
+}
+@media (max-width:560px){ .cal-cell{min-height:58px;padding:4px} .cal-day{display:none} .cal-score{font-size:9px} }
+@media (prefers-reduced-motion:reduce){.coach-hl{animation:none}.c-chase{animation:none}.card.shake{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="modal" id="modal" hidden>
+  <div class="card px info" role="dialog" aria-modal="true" aria-labelledby="infoT">
+    <div class="head"><h2 id="infoT">Site info &amp; tutorial</h2><button class="ghost" id="closeInfo" type="button">CLOSE</button></div>
+    <section>
+      <h3>Tutorial</h3>
+      <p>New to Fizzle? Play three practice prompts with tips along the way. Nothing in the tutorial counts toward your daily score, and you can leave at any time.</p>
+      <div class="row"><button id="tutBtn" type="button">START TUTORIAL</button></div>
+    </section>
+    <section>
+      <h3>About Fizzle</h3>
+      <p>Fizzle is a free daily Magic: The Gathering trivia game, inspired by Krillion's daily rare-answer trivia. Name a card that fits each prompt; the less-played your pick, the higher your stack. It's a fan project made by one person, and it will always be free to play.</p>
+    </section>
+    <section>
+      <h3>Fan content</h3>
+      <p class="notice">Fizzle is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
+      <p><a href="https://company.wizards.com/fancontentpolicy" target="_blank" rel="noopener">Read the Fan Content Policy</a></p>
+      <p>Card data, popularity ranks and card images come from <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>. Fizzle isn't made by or endorsed by Scryfall. Card images are shown unaltered, with their artist and copyright lines intact.</p>
+    </section>
+    <section>
+      <h3>Privacy</h3>
+      <p>Fizzle has no accounts and never asks for your name or email.</p>
+      <ul>
+        <li><b>Saved in your browser only:</b> your sound setting, your daily results and best Unlimited score, cached card data, and a random player ID.</li>
+        <li><b>Sent to the leaderboard:</b> that random player ID, the date and your daily score. The leaderboard database is hosted by Supabase.</li>
+        <li><b>Other services your browser contacts:</b> Scryfall for card data and images, Google Fonts for the lettering, and Ko-fi for its button image. Like any website, each of these can see your IP address.</li>
+      </ul>
+      <p>Clearing this site's data in your browser removes everything saved locally. To have a leaderboard score removed, use the contact details below.</p>
+    </section>
+    <section>
+      <h3>Accessibility</h3>
+      <ul>
+        <li>The whole game can be played with a keyboard: type an answer, use the arrow keys and Tab for suggestions, and Enter to submit.</li>
+        <li>Every tier is written out in words, not shown by color alone.</li>
+        <li>Sound can be turned off with the Sound button, and animations calm down if your device is set to reduce motion.</li>
+        <li><b>Known limits:</b> each prompt has a fixed 25-second timer that can't be extended or turned off, and the library and card stack are decorative pictures with no text description.</li>
+      </ul>
+      <p>If something gets in your way, please get in touch.</p>
+    </section>
+    <section>
+      <h3>Terms</h3>
+      <p>Fizzle is provided as-is, for fun. It may change, reset or go offline at any time. Leaderboard entries that look tampered with may be removed. Ko-fi support is optional and doesn't unlock anything.</p>
+    </section>
+    <section>
+      <h3>Contact</h3>
+      <div id="contact"></div>
+    </section>
+  </div>
+</div>
+<div class="ui">
+  <div class="top">
+    <button class="snd" id="infoBtn" type="button" aria-haspopup="dialog"><span class="kf-long">SITE INFO &amp; TUTORIAL</span><span class="kf-short">INFO &amp; TUTORIAL</span></button>
+    <button class="snd" id="snd" type="button" aria-pressed="true">SOUND: ON</button>
+    <a class="kofi" href="https://ko-fi.com/mtgadam" target="_blank" rel="noopener" aria-label="Support me on Ko-fi">
+      <img src="https://storage.ko-fi.com/cdn/cup-border.png" alt="" onerror="this.remove()"><span class="kf-long">SUPPORT ME ON KO-FI</span><span class="kf-short">KO-FI</span>
+    </a>
+  </div>
+  <div class="hud px">
+    <div class="stat"><div class="k">STACK</div><div class="v" id="hStack">0</div></div>
+    <div class="prog"><div class="pips" id="pips"></div><div class="k" id="hProg">PROMPT 1 OF 7</div></div>
+    <div class="stat r"><div class="k">SCORE</div><div class="v" id="hScore">0</div></div>
+  </div>
+  <div class="stage" id="stageWrap"><section class="card px" id="panel" aria-live="polite"></section></div>
+  <div class="bubble px" id="bubble" role="status" hidden>Nice <b>CHEATING.</b></div>
+  <div class="chip px" id="chip" hidden></div>
+  <div class="egg px" id="egg" aria-live="polite"></div>
+  <div class="coach px" id="coach" role="dialog" aria-labelledby="coachStep" hidden>
+    <button class="coach-x" id="coachX" type="button" aria-label="Close tutorial">✕</button>
+    <p class="eyebrow" id="coachStep">TUTORIAL</p>
+    <p id="coachText"></p>
+    <div class="row"><button id="coachNext" type="button">NEXT</button><button class="ghost" id="coachSkip" type="button">SKIP TUTORIAL</button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- config ---------- */
+const TZ = "America/New_York";
+const LAUNCH = Date.UTC(2026, 10, 2);           // puzzle #1 = Nov 2 2026
+const SECONDS = 25;
+const MAX_PAGES = 8;                             // 175 cards per page
+const LIVES = 3; 
+const MIN_POOL = 25;                             // prompts with fewer possible answers are skipped
+                                // Unlimited: timeouts allowed
+const BASE = " game:paper -is:funny -t:token -layout:token -layout:double_faced_token -layout:art_series -layout:emblem -t:emblem -t:basic -t:plane -t:phenomenon -layout:planar -t:conspiracy -t:contraption -t:attraction -t:scheme -layout:scheme -t:vanguard -layout:vanguard -t:dungeon -t:stickers -t:bounty";
+/* BASE keeps answers to cards that go in a deck: no tokens, emblems, basics, or cards from side decks and
+   other zones (planes, schemes, conspiracies, contraptions, attractions, dungeons, stickers, bounties). */
+const TIERS = {
+  common:   {label:"Common",   pts:10,  cards:10},
+  uncommon: {label:"Uncommon", pts:30,  cards:30},
+  rare:     {label:"Rare",     pts:60,  cards:60},
+  mythic:   {label:"Mythic",   pts:85,  cards:85},
+  chase:    {label:"Chase",    pts:100, cards:100},
+  miss:     {label:"Time's up",pts:0,   cards:0}
+};
+const QUIPS = {
+  common:["Nice cast.","Solid topdeck.","Textbook play.","Everyone runs four of those.","Straight out of the precon.","Resolves. Nobody's surprised."],
+  uncommon:["Good tempo.","No responses? It resolves.","That's real sideboard tech.","Clean line.","Card advantage acquired.","Sneaky. The table didn't block."],
+  rare:["Now that's a value play.","Spicy brew.","Fresh out of the rare slot.","Nobody had that in their notes.","That one's going in the trade binder.","You read the whole Oracle text, huh?"],
+  mythic:["Deep cut from the bulk bin!","The judges are impressed.","That's a pack one, pick one.","Galaxy-brain play.","Cracked a mythic. Sleeve it up.","Spike would be proud."],
+  chase:["You're a true planeswalker!","One in a million.","Chase card pulled. Double-sleeve it.","Your spark just ignited.","The Multiverse bows to you."],
+  miss:["That one might have been a misplay.","You didn't pass priority in time.","Turn's over. Untap, upkeep, regret.","Fizzled.","The clock resolved first."]
+};
+/* Leaderboard: paste your Supabase project URL and anon key (see leaderboard.sql). Empty = leaderboard off. */
+const LEADERBOARD = { url:"https://tndxztisinkpmgcowieb.supabase.co", key:"sb_publishable_akGhBNLqTiO8WzW-IhKXdA_hhpjVASI" };
+/* TESTING: shows a Replay Daily button that wipes today's saved result. Set to false before sharing Fizzle. */
+const SHOW_REPLAY = false;
+/* Contact email shown in Site info. Leave empty until you have one. */
+const CONTACT_EMAIL = "mtgfizzle@gmail.com";
+const SHARE = {common:"⬛",uncommon:"⬜",rare:"🟨",mythic:"🟧",chase:"🌈",miss:"▫️"};
+
+/* Each prompt is a Scryfall query. A query that errors or finds fewer than 15 cards is skipped automatically. */
+const BANK = [
+  /* --- removal, interaction, classics --- */
+  {id:"kill2",   text:"Name a two-mana kill spell", q:'mv=2 (t:instant or t:sorcery) (o:"destroy target creature" or o:"exile target creature" or o:"destroy target nonland permanent" or o:"exile target nonland permanent" or o:"destroy target attacking" or o:"exile target attacking")'},
+  {id:"counter1",text:"Name a one-mana counterspell", q:'mv=1 o:"counter target"'},
+  {id:"counter3",text:"Name a three-mana counterspell", q:'mv=3 t:instant o:"counter target"'},
+  {id:"burn3",   text:'Name a card that deals 3 damage to any target', q:'o:"deals 3 damage to any target"'},
+  {id:"wrath",   text:"Name a card that destroys all creatures", q:'o:"destroy all creatures"'},
+  {id:"bounce",  text:"Name a card that returns a target creature to its owner's hand", q:'o:"return target creature to its owner\'s hand"'},
+  {id:"steal",   text:"Name a card whose rules text says \"gain control of target creature\"", q:'o:"gain control of target creature"'},
+  {id:"discard", text:"Name a card that makes an opponent discard", q:'(o:"target opponent discards" or o:"target player discards" or o:"each opponent discards")'},
+  {id:"artkill", text:"Name a card that destroys an artifact", q:'o:"destroy target artifact"'},
+  {id:"enchkill",text:"Name a card that destroys an enchantment", q:'o:"destroy target enchantment"'},
+  {id:"gyhate",  text:"Name a card that exiles cards from a player's graveyard", q:'o:graveyard o:exile (o:"target player\'s graveyard" or o:"all graveyards" or o:"from a graveyard" or o:"from graveyards")'},
+  {id:"reanimate",text:"Name a card that puts a creature card from your graveyard onto the battlefield", q:'o:"from your graveyard to the battlefield"'},
+  {id:"tutor",   text:"Name a card whose rules text says \"search your library for a card\" (any card, not just a land)", q:'o:"search your library for a card"'},
+  {id:"draw2",   text:'Name a two-mana card that says "draw two cards"', q:'mv=2 o:"draw two cards"'},
+  {id:"draw3",   text:'Name a card that says "draw three cards"', q:'o:"draw three cards"'},
+  {id:"anyclr",  text:"Name a card that adds one mana of any color", q:'o:"add one mana of any color"'},
+  {id:"rock",    text:"Name a noncreature artifact that taps for mana", q:'t:artifact -t:creature o:"{T}: Add"'},
+  {id:"dork1",   text:"Name a one-mana creature that taps for mana", q:'t:creature mv=1 o:"{T}: Add"'},
+  {id:"ramp2",   text:"Name a two-mana spell that puts a land onto the battlefield", q:'mv=2 -t:creature o:"onto the battlefield" o:land o:"search your library"'},
+  {id:"fetchy",  text:"Name a land that searches your library for another land", q:'t:land o:"search your library"'},
+  {id:"flicker", text:"Name a card that exiles a creature you control and then returns it", q:'o:"exile target creature you control" o:return'},
+  {id:"fight",   text:"Name an instant or sorcery that makes creatures fight", q:"(t:instant or t:sorcery) o:fights"},
+  {id:"copy",    text:"Name a card that creates a token copy of something", q:'o:"token that\'s a copy"'},
+  {id:"anthem",  text:"Name a card whose rules text says \"creatures you control get +1/+1\"", q:'o:"creatures you control get +1/+1"'},
+  {id:"counters",text:"Name a card that puts a +1/+1 counter on each creature you control", q:'o:"+1/+1 counter on each creature you control"'},
+  {id:"drain",   text:"Name a card whose rules text says \"each opponent loses\"", q:'o:"each opponent loses"'},
+  {id:"gain3",   text:'Name a card that says "you gain 3 life"', q:'o:"you gain 3 life"'},
+  {id:"wingame", text:'Name a card that says "you win the game"', q:'o:"you win the game"'},
+  {id:"extra",   text:"Name a card that gives you an extra turn or an extra combat", q:'(o:"extra turn" or o:"additional combat phase")'},
+  {id:"untapall",text:"Name a card whose rules text says \"untap all\" or \"untap target\"", q:'(o:"untap all" or o:"untap target")'},
+  {id:"sac",     text:"Name a card whose rules text says \"sacrifice a creature\" or \"sacrifices a creature\"", q:'(o:"sacrifices a creature" or o:"sacrifice a creature")'},
+  /* --- tokens --- */
+  {id:"treasure",text:"Name a card that makes Treasure", q:'o:"treasure token"'},
+  {id:"food",    text:"Name a card that makes Food", q:'o:"food token"'},
+  {id:"clue",    text:"Name a card that makes a Clue", q:'(o:"clue token" or kw:investigate)'},
+  {id:"tok-zom", text:"Name a card that makes Zombie tokens", q:'o:"zombie creature token"'},
+  {id:"tok-sol", text:"Name a card that makes Soldier tokens", q:'o:"soldier creature token"'},
+  {id:"tok-spi", text:"Name a card that makes Spirit tokens", q:'o:"spirit creature token"'},
+  {id:"tok-gob", text:"Name a card that makes Goblin tokens", q:'o:"goblin creature token"'},
+  {id:"tok-sap", text:"Name a card that makes Saproling tokens", q:'o:"saproling creature token"'},
+  {id:"tok-thop",text:"Name a card that creates Thopter tokens", q:'o:"thopter"'},
+  /* --- creature types --- */
+  {id:"ct-goblin",text:"Name a Goblin", q:"t:goblin"},
+  {id:"ct-elf",  text:"Name an Elf creature", q:"t:elf t:creature"},
+  {id:"ct-merfolk",text:"Name a Merfolk", q:"t:merfolk"},
+  {id:"ct-zombie",text:"Name a Zombie", q:"t:zombie"},
+  {id:"zombie2", text:"Name a Zombie that costs two or less", q:"t:zombie mv<=2"},
+  {id:"ct-vampire",text:"Name a Vampire", q:"t:vampire"},
+  {id:"ct-angel",text:"Name an Angel", q:"t:angel"},
+  {id:"ct-demon",text:"Name a Demon", q:"t:demon"},
+  {id:"ct-devil",text:"Name a Devil", q:"t:devil"},
+  {id:"legdragon",text:"Name a legendary Dragon", q:"t:legendary t:dragon"},
+  {id:"ct-dragon5",text:"Name a Dragon that costs five or less", q:"t:dragon mv<=5"},
+  {id:"ct-spirit",text:"Name a Spirit", q:"t:spirit t:creature"},
+  {id:"ct-faerie",text:"Name a Faerie", q:"t:faerie"},
+  {id:"ct-cat",  text:"Name a Cat creature", q:"t:cat t:creature"},
+  {id:"ct-dog",  text:"Name a Dog creature", q:"t:dog t:creature"},
+  {id:"ct-bird", text:"Name a Bird", q:"t:bird t:creature"},
+  {id:"ct-rat",  text:"Name a Rat", q:"t:rat t:creature"},
+  {id:"ct-squirrel",text:"Name a Squirrel", q:"t:squirrel"},
+  {id:"ct-frog", text:"Name a Frog", q:"t:frog"},
+  {id:"ct-rabbit",text:"Name a Rabbit", q:"t:rabbit"},
+  {id:"ct-bat", text:"Name a Bat", q:"t:bat"},
+  {id:"ct-spider",text:"Name a Spider", q:"t:spider"},
+  {id:"ct-snake",text:"Name a Snake", q:"t:snake"},
+  {id:"ct-beast",text:"Name a Beast", q:"t:beast"},
+  {id:"ct-giant",text:"Name a Giant", q:"t:giant"},
+  {id:"ct-dwarf",text:"Name a Dwarf", q:"t:dwarf"},
+  {id:"ct-treefolk",text:"Name a Treefolk", q:"t:treefolk"},
+  {id:"ct-construct",text:"Name a Construct", q:"t:construct"},
+  {id:"ct-golem",text:"Name a Golem", q:"t:golem"},
+  {id:"ct-horror",text:"Name a Horror", q:"t:horror"},
+  {id:"ct-elemental",text:"Name an Elemental that costs four or less", q:"t:elemental t:creature mv<=4"},
+  {id:"ct-minotaur",text:"Name a Minotaur", q:"t:minotaur"},
+  {id:"ct-cleric",text:"Name a Cleric that costs two or less", q:"t:cleric mv<=2"},
+  {id:"ct-rogue",text:"Name a Rogue", q:"t:rogue"},
+  {id:"ct-wizard3",text:"Name a Wizard that costs three or less", q:"t:wizard t:creature mv<=3"},
+  {id:"ct-knight",text:"Name a white Knight", q:"t:knight c:w"},
+  {id:"ct-samurai",text:"Name a Samurai", q:"t:samurai"},
+  {id:"ct-pirate",text:"Name a Pirate", q:"t:pirate"},
+  {id:"ct-ninja",text:"Name a Ninja", q:"t:ninja"},
+  {id:"ct-dino", text:"Name a Dinosaur", q:"t:dinosaur"},
+  {id:"ct-hydra",text:"Name a Hydra", q:"t:hydra"},
+  {id:"ct-wurm", text:"Name a Wurm", q:"t:wurm"},
+  {id:"ct-sphinx",text:"Name a Sphinx", q:"t:sphinx"},
+  {id:"ct-sliver",text:"Name a Sliver", q:"t:sliver"},
+  {id:"ct-eldrazi",text:"Name an Eldrazi", q:"t:eldrazi"},
+  {id:"ct-phyrexian",text:"Name a Phyrexian creature", q:"t:phyrexian t:creature"},
+  {id:"ct-god",  text:"Name a God", q:"t:god"},
+  {id:"ct-insect",text:"Name an Insect", q:"t:insect"},
+  {id:"ct-ooze", text:"Name an Ooze", q:"t:ooze"},
+  {id:"ct-fungus",text:"Name a Fungus", q:"t:fungus"},
+  {id:"ct-human-sol",text:"Name a Human Soldier", q:"t:human t:soldier"},
+  {id:"ct-3types",text:"Name a creature with three or more creature types", q:"t:creature t:/— \\S+ \\S+ \\S+/"},
+  {id:"ct-changeling",text:"Name a creature with changeling", q:"kw:changeling"},
+  {id:"vampire1",text:"Name a one-mana Vampire", q:"t:vampire mv=1"},
+  /* --- mechanics --- */
+  {id:"kw-flashback",text:"Name a card with flashback", q:"kw:flashback"},
+  {id:"kw-kicker",text:"Name a card with kicker", q:"kw:kicker"},
+  {id:"kw-cycling",text:"Name a creature with cycling", q:"t:creature kw:cycling"},
+  {id:"kw-convoke",text:"Name a card with convoke", q:"kw:convoke"},
+  {id:"kw-landfall",text:"Name a card with landfall", q:"kw:landfall"},
+  {id:"kw-morph",text:"Name a card with morph", q:"kw:morph"},
+  {id:"kw-madness",text:"Name a card with madness", q:"kw:madness"},
+  {id:"kw-suspend",text:"Name a card with suspend", q:"kw:suspend"},
+  {id:"kw-prowess",text:"Name a creature with prowess", q:"kw:prowess"},
+  {id:"kw-ward", text:"Name a creature with ward", q:"kw:ward t:creature"},
+  {id:"kw-affinity",text:"Name a card with affinity", q:"kw:affinity"},
+  {id:"kw-explore",text:"Name a card that explores", q:"kw:explore"},
+  {id:"kw-surveil",text:"Name a card that surveils", q:"kw:surveil"},
+  {id:"kw-infect",text:"Name a card with infect", q:"kw:infect"},
+  {id:"kw-persist",text:"Name a creature with persist or undying", q:"(kw:persist or kw:undying)"},
+  {id:"kw-unearth",text:"Name a creature with unearth", q:"kw:unearth"},
+  {id:"kw-evoke",text:"Name a creature with evoke or echo", q:"(kw:evoke or kw:echo)"},
+  {id:"kw-cascade",text:"Name a card with cascade", q:"kw:cascade"},
+  {id:"kw-storm",text:"Name a card with storm", q:"kw:storm"},
+  {id:"kw-delve",text:"Name a card with delve", q:"kw:delve"},
+  {id:"kw-proliferate",text:"Name a card with proliferate", q:"o:proliferate"},
+  {id:"kw-mill", text:"Name a card that mills", q:"kw:mill"},
+  {id:"kw-scry3", text:"Name a card that says scry 2 or more (scry 2, scry 3 and up)", q:"o:/scry ([2-9]|[1-9][0-9])/"},
+  {id:"flashfly",text:"Name a creature with both flash and flying", q:"t:creature kw:flash kw:flying"},
+  {id:"lifelink1",text:"Name a one-mana creature with lifelink", q:"t:creature mv=1 kw:lifelink"},
+  {id:"deathtouch2",text:"Name a creature with deathtouch that costs two or less", q:"t:creature kw:deathtouch mv<=2"},
+  {id:"redhaste",text:"Name a mono-red haste creature with 3 or more power", q:"t:creature c=r kw:haste pow>=3"},
+  {id:"menace",  text:"Name a black creature with menace", q:"t:creature c:b kw:menace"},
+  {id:"vigil",   text:"Name a white creature with vigilance", q:"t:creature c:w kw:vigilance"},
+  {id:"trample5",text:"Name a green creature with trample and 5 or more power", q:"t:creature c:g kw:trample pow>=5"},
+  /* --- card types --- */
+  {id:"pw",      text:"Name a planeswalker", q:"t:planeswalker"},
+  {id:"pw4",     text:"Name a planeswalker that costs four or less", q:"t:planeswalker mv<=4"},
+  {id:"equip",   text:"Name an Equipment", q:"t:equipment"},
+  {id:"vehicle", text:"Name a Vehicle", q:"t:vehicle"},
+  {id:"saga",    text:"Name a Saga", q:"t:saga"},
+  {id:"aura",    text:"Name an Aura that grants flying", q:"t:aura o:flying"},
+  {id:"curse",   text:"Name a Curse", q:"t:curse"},
+  {id:"class",   text:"Name a Class or a Room", q:"(t:class or t:room)"},
+  {id:"enchcre", text:"Name an enchantment creature", q:"t:enchantment t:creature"},
+  {id:"art1",    text:"Name a one-mana artifact creature", q:"t:artifact t:creature mv=1"},
+  {id:"legart",  text:"Name a legendary artifact", q:"t:legendary t:artifact -t:creature"},
+  {id:"legench", text:"Name a legendary enchantment", q:"t:legendary t:enchantment -t:creature"},
+  {id:"legsorc", text:"Name a legendary instant or sorcery", q:"t:legendary (t:instant or t:sorcery)"},
+  {id:"leglands",text:"Name a legendary land", q:"t:legendary t:land"},
+  {id:"kindred", text:"Name a Kindred (Tribal) card", q:"(t:kindred or t:tribal)"},
+  {id:"snow",    text:"Name a snow card", q:"t:snow"},
+  {id:"split",   text:"Name a split card", q:"is:split"},
+  {id:"mdfc",    text:"Name a modal double-faced card", q:"is:mdfc"},
+  {id:"transform",text:"Name a card that transforms", q:"is:transform"},
+  {id:"adventure",text:"Name a card with an Adventure", q:"is:adventure"},
+  /* --- stats and costs --- */
+  {id:"bear",    text:"Name a two-mana creature that's exactly 2/2", q:"t:creature mv=2 pow=2 tou=2"},
+  {id:"one11",   text:"Name a one-mana 1/1 creature", q:"t:creature mv=1 pow=1 tou=1"},
+  {id:"three33", text:"Name a three-mana 3/3 creature", q:"t:creature mv=3 pow=3 tou=3"},
+  {id:"zeropow", text:"Name a creature with 0 power", q:"t:creature pow=0"},
+  {id:"p-10",    text:"Name a creature with 10 or more power", q:"t:creature pow>=10"},
+  {id:"p-wall",  text:"Name a defender with more toughness than power", q:"t:creature kw:defender tou>pow"},
+  {id:"m-10",    text:"Name a card with mana value 10 or more", q:"mv>=10"},
+  {id:"zerocost",text:"Name a nonland card with mana value 0", q:"mv=0 -t:land"},
+  {id:"bigcolorless",text:"Name a colorless creature that costs 7 or more", q:"t:creature c:c mv>=7"},
+  {id:"bigblue", text:"Name a mono-blue creature with 5 or more power", q:"t:creature c=u pow>=5"},
+  {id:"gold2",   text:"Name a multicolored creature that costs two", q:"t:creature mv=2 c:m"},
+  {id:"fivec",   text:"Name a five-color card", q:"c=wubrg"},
+  {id:"colorless-spell",text:"Name a colorless instant or sorcery", q:"(t:instant or t:sorcery) c:c"},
+  {id:"green1",  text:"Name a one-mana green instant", q:"t:instant c=g mv=1"},
+  {id:"white4",  text:"Name a white sorcery that costs four or more", q:"t:sorcery c=w mv>=4"},
+  {id:"m-x",     text:"Name a card with X in its mana cost", q:"m:{X}"},
+  {id:"m-hybrid",text:"Name a card with hybrid mana in its cost", q:"is:hybrid"},
+  {id:"m-phyx",  text:"Name a card with Phyrexian mana in its cost", q:"is:phyrexian"},
+  /* --- rarity and formats --- */
+  {id:"r-comrem",text:"Name a common spell that removes a creature or other permanent", q:"r:common otag:removal"},
+  {id:"r-unleg", text:"Name an uncommon legendary creature", q:"r:uncommon t:legendary t:creature"},
+  {id:"r-myth3", text:"Name a mythic rare creature that costs three or less", q:"r:mythic t:creature mv<=3"},
+  {id:"r-oldmyth",text:"Name a mythic rare printed before 2012", q:"r:mythic year<2012"},
+  {id:"modernban",text:"Name a card banned in Modern", q:"banned:modern"},
+  {id:"pauperban",text:"Name a card banned in Pauper", q:"banned:pauper"},
+  {id:"legacyban",text:"Name a card banned in Legacy", q:"banned:legacy"},
+  {id:"restricted",text:"Name a card restricted in Vintage", q:"restricted:vintage"},
+  {id:"reserved",text:"Name a card on the Reserved List", q:"is:reserved"},
+  {id:"old",     text:"Name a card first printed in 1993 or 1994", q:"year<=1994"},
+  /* --- names --- */
+  {id:"n-long",  text:"Name a card with a name longer than fifteen letters", q:"name:/^([^a-z]*[a-z]){16}/"},
+  {id:"n-short", text:"Name a card whose name is a single word, like Counterspell", q:"name:/^[a-z'-]+$/ -is:split"},
+  {id:"n-comma", text:"Name a card with a comma in its name", q:"name:/,/"},
+  {id:"n-apos",  text:"Name a card with an apostrophe in its name", q:"name:/'/"},
+  {id:"n-ofthe", text:'Name a card with "of the" in its name', q:'name:"of the"'},
+  {id:"n-the",   text:'Name a card whose name starts with "The"', q:"name:/^the /"},
+  {id:"n-z",     text:"Name a card whose name starts with Z", q:"name:/^z/"},
+  {id:"n-q",     text:"Name a card whose name starts with Q", q:"name:/^q/"},
+  {id:"n-y",     text:"Name a card whose name starts with Y", q:"name:/^y/"},
+  {id:"n-color", text:"Name a card whose name contains the word White, Blue, Black, Red or Green", q:"name:/\\b(white|blue|black|red|green)\\b/"},
+  {id:"n-number",text:"Name a card whose name contains a number word, like One, Seven or Thousand", q:"name:/\\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand)\\b/"},
+  {id:"n-goblin",text:'Name a card with "Goblin" in its name', q:"name:goblin"},
+  {id:"n-dragon",text:'Name a card with "Dragon" in its name', q:"name:dragon"},
+  {id:"n-angel", text:'Name a card with "Angel" in its name', q:"name:angel"},
+  {id:"n-bolt",  text:'Name a card with "Bolt" in its name', q:"name:bolt"},
+  {id:"n-ing",   text:"Name a card whose name ends in \"-ing\", like \"Lightning\" or \"Uprising\"", q:"name:/ing$/"},
+  /* --- art tags --- */
+  {id:"a-chair", text:"Name a card with a chair in its art", q:"art:chair"},
+  {id:"a-throne",text:"Name a card with a throne in its art", q:"art:throne"},
+  {id:"a-cat",   text:"Name a card that isn't a Cat but has a cat in its art", q:"art:cat -t:cat"},
+  {id:"a-skull", text:"Name a card with a skull in its art", q:"art:skull"},
+  {id:"a-moon",  text:"Name a card with the moon in its art", q:"art:moon"},
+  {id:"a-book",  text:"Name a card with a book in its art", q:"art:book"},
+  {id:"a-candle",text:"Name a card with a candle in its art", q:"art:candle"},
+  {id:"a-owl",   text:"Name a card with an owl in its art", q:"art:owl"},
+  {id:"a-shroom",text:"Name a card with a mushroom in its art", q:"art:mushroom"},
+  {id:"a-falls", text:"Name a card with a waterfall in its art", q:"art:waterfall"},
+  {id:"a-bridge",text:"Name a card with a bridge in its art", q:"art:bridge"},
+  {id:"a-dragon",text:"Name a card that isn't a Dragon but has a dragon in its art", q:"art:dragon -t:dragon"},
+  {id:"a-ship",  text:"Name a card with a ship in its art", q:"art:ship"},
+  {id:"a-rain",  text:"Name a card with rain in its art", q:"art:rain"},
+  /* --- flavor text and artists --- */
+  {id:"ft-urza", text:"Name a card whose flavor text mentions Urza", q:"ft:urza"},
+  {id:"ft-phyrexia",text:"Name a card whose flavor text mentions Phyrexia", q:"ft:phyrexia"},
+  {id:"ft-ravnica",text:"Name a card whose flavor text mentions Ravnica", q:"ft:ravnica"},
+  {id:"ar-guay", text:"Name a card illustrated by Rebecca Guay", q:'a:"rebecca guay"'},
+  {id:"ar-avon", text:"Name a card illustrated by John Avon", q:'a:"john avon"'},
+  {id:"ar-seb",  text:"Name a card illustrated by Seb McKinnon", q:'a:"seb mckinnon"'},
+  {id:"ar-kev",  text:"Name a card illustrated by Kev Walker", q:'a:"kev walker"'},
+  {id:"ar-tedin",text:"Name a card illustrated by Mark Tedin", q:'a:"mark tedin"'},
+  {id:"ar-poole",text:"Name a card illustrated by Mark Poole", q:'a:"mark poole"'},
+  {id:"ar-rush", text:"Name a card illustrated by Christopher Rush", q:'a:"christopher rush"'},
+  {id:"ar-magali",text:"Name a card illustrated by Magali Villeneuve", q:'a:"magali villeneuve"'},
+  {id:"ar-rahn", text:"Name a card illustrated by Chris Rahn", q:'a:"chris rahn"'},
+  {id:"ar-swanland",text:"Name a card illustrated by Raymond Swanland", q:'a:"raymond swanland"'},
+  {id:"ar-baga", text:"Name a card illustrated by Volkan Baga", q:'a:"volkan baga"'},
+  {id:"ar-ejsing",text:"Name a card illustrated by Jesper Ejsing", q:'a:"jesper ejsing"'},
+  {id:"wm-orzhov",text:"Name a card with the Orzhov watermark", q:"wm:orzhov"},
+  {id:"wm-golgari",text:"Name a card with the Golgari watermark", q:"wm:golgari"},
+  {id:"wm-izzet",text:"Name a card with the Izzet watermark", q:"wm:izzet"},
+  /* --- easy, general answers --- */
+  {id:"e-redinst", text:"Name a red instant", q:"t:instant c:r"},
+  {id:"e-blueinst",text:"Name a blue instant", q:"t:instant c:u"},
+  {id:"e-blackinst",text:"Name a black instant", q:"t:instant c:b"},
+  {id:"e-whiteinst",text:"Name a white instant", q:"t:instant c:w"},
+  {id:"e-greeninst",text:"Name a green instant", q:"t:instant c:g"},
+  {id:"e-redsorc", text:"Name a red sorcery", q:"t:sorcery c:r"},
+  {id:"e-bluesorc",text:"Name a blue sorcery", q:"t:sorcery c:u"},
+  {id:"e-greensorc",text:"Name a green sorcery", q:"t:sorcery c:g"},
+  {id:"e-blacksorc",text:"Name a black sorcery", q:"t:sorcery c:b"},
+  {id:"e-whiteench",text:"Name a white enchantment", q:"t:enchantment c:w"},
+  {id:"e-blackench",text:"Name a black enchantment", q:"t:enchantment c:b"},
+  {id:"e-greencre",text:"Name a green creature", q:"t:creature c:g"},
+  {id:"e-blackcre",text:"Name a black creature", q:"t:creature c:b"},
+  {id:"e-whitecre",text:"Name a white creature", q:"t:creature c:w"},
+  {id:"e-bluefly", text:"Name a blue creature with flying", q:"t:creature c:u kw:flying"},
+  {id:"e-goldinst",text:"Name a multicolored instant", q:"t:instant c:m"},
+  {id:"e-goldleg", text:"Name a multicolored legendary creature", q:"t:legendary t:creature c:m"},
+  {id:"e-artifact",text:"Name a colorless artifact", q:"t:artifact c:c"},
+  {id:"e-artcre",  text:"Name an artifact creature", q:"t:artifact t:creature"},
+  {id:"e-nonbasic",text:"Name a nonbasic land", q:"t:land"},
+  {id:"e-one",     text:"Name a one-mana creature", q:"t:creature mv=1"},
+  {id:"e-twoinst", text:"Name a two-mana instant", q:"t:instant mv=2"},
+  {id:"e-four",    text:"Name a four-mana creature", q:"t:creature mv=4"},
+  {id:"e-six",     text:"Name a six-mana sorcery", q:"t:sorcery mv=6"},
+  {id:"e-flying",  text:"Name a creature with flying", q:"t:creature kw:flying"},
+  {id:"e-haste",   text:"Name a creature with haste", q:"t:creature kw:haste"},
+  {id:"e-trample", text:"Name a creature with trample", q:"t:creature kw:trample"},
+  {id:"e-lifelink",text:"Name a creature with lifelink", q:"t:creature kw:lifelink"},
+  {id:"e-first",   text:"Name a creature with first strike", q:"t:creature kw:first_strike"},
+  {id:"e-reach",   text:"Name a creature with reach", q:"t:creature kw:reach"},
+  {id:"e-hexproof",text:"Name a card with hexproof", q:"kw:hexproof"},
+  {id:"e-indestr", text:"Name a creature with indestructible", q:"t:creature kw:indestructible"},
+  {id:"e-token",   text:"Name a card that creates a creature token", q:'o:"creature token"'},
+  {id:"e-drawsorc",text:"Name a sorcery that has you draw at least one card", q:'t:sorcery o:"draw"'},
+  {id:"e-comcre",  text:"Name a common creature", q:"r:common t:creature"},
+  {id:"e-rareinst",text:"Name a rare instant", q:"r:rare t:instant"},
+  {id:"e-mythic",  text:"Name a mythic rare", q:"r:mythic"},
+  /* --- nonland cards with activated abilities --- */
+  {id:"act-any",   text:"Name a nonland card with an activated ability (an ability written as cost: effect, like {2}: or {T}:)", q:"-t:land o:/\\}: /"},
+  {id:"act-tap",   text:"Name a nonland card with an ability that costs {T} (written \"{T}:\")", q:'-t:land o:"{T}:"'},
+  {id:"act-art",   text:"Name an artifact with an activated ability (written as cost: effect, like {1}, {T}:)", q:"t:artifact o:/\\}: /"},
+  {id:"act-ench",  text:"Name an enchantment that isn't a creature and has an activated ability (written as cost: effect)", q:"t:enchantment -t:creature o:/\\}: /"},
+  {id:"act-sac",   text:"Name a nonland card with an ability that costs \"Sacrifice this\" or \"Sacrifice [card name]\"", q:'-t:land (o:"sacrifice ~:" or o:"sacrifice this")'},
+  {id:"act-fire",  text:"Name a creature with an ability like \"{R}: This creature gets +1/+0 until end of turn\"", q:'t:creature o:"{R}:" o:"+1/+0"'},
+  {id:"act-pw2",   text:"Name a planeswalker with a +2 ability", q:'t:planeswalker o:"+2:"'},
+  {id:"act-pwult", text:"Name a planeswalker with a loyalty ability that costs −7 or more (like −8 or −12)", q:"t:planeswalker (o:/\u2212([7-9]|[1-9][0-9]):/ or o:/-([7-9]|[1-9][0-9]):/)"},
+  {id:"act-equip1",text:"Name an Equipment with equip {1}", q:'t:equipment o:"equip {1}"'},
+  /* --- creative --- */
+  {id:"c-2words",  text:"Name a card whose name is exactly two words, like Lightning Bolt", q:"name:/^[a-z'-]+ [a-z'-]+$/"},
+  {id:"c-animal",  text:"Name a card whose name contains an animal word, like Wolf, Owl, Cat or Bear", q:"name:/\\b(cat|wolf|bear|bird|rat|snake|fox|owl|elk|ox|goat|hound|crab|frog|bat|spider|horse|eagle|hawk|raven|shark|whale|toad|boar|lion)\\b/"},
+  {id:"c-royal",   text:"Name a card whose name contains \"King\", \"Queen\", \"Prince\" or \"Princess\"", q:"name:/\\b(king|queen|prince|princess)\\b/"},
+  {id:"c-elder",   text:'Name a card with "Elder" in its name', q:"name:elder"},
+  {id:"c-lord",    text:'Name a card with "Lord" in its name', q:"name:lord"},
+  {id:"c-square",  text:"Name a creature that costs 5 or more with power equal to toughness", q:"t:creature pow=tou mv>=5"},
+  {id:"c-glass",   text:"Name a creature with 1 toughness that costs 4 or more", q:"t:creature tou=1 mv>=4"},
+  {id:"c-aggro1",  text:"Name a one-mana creature with more power than toughness", q:"t:creature mv=1 pow>tou"},
+  {id:"c-gg",      text:"Name a two-mana creature that costs exactly {G}{G}", q:"t:creature m:{G}{G} mv=2"},
+  {id:"c-bbb",     text:"Name a card with three black mana symbols in its cost", q:"m:{B}{B}{B}"},
+  {id:"c-rrr",     text:"Name a card with three red mana symbols in its cost", q:"m:{R}{R}{R}"},
+  {id:"c-uu1",     text:"Name a one-mana blue instant", q:"t:instant c=u mv=1"},
+  {id:"c-yourgy",  text:"Name a card whose rules text says \"from your graveyard\"", q:'o:"from your graveyard"'},
+  {id:"c-eachpl",  text:"Name a card whose rules text says \"each player\"", q:'o:"each player"'},
+  {id:"c-eot1",    text:"Name a one-mana instant or sorcery whose rules text says \"until end of turn\"", q:'(t:instant or t:sorcery) mv=1 o:"until end of turn"'},
+  {id:"c-etbdies", text:"Name a creature with both a \"when this enters\" ability and a \"when this dies\" ability", q:'t:creature o:"enters" o:"dies"'},
+  {id:"c-pacifism",text:"Name an Aura that stops a creature from attacking or blocking", q:'t:aura o:"can\'t attack or block"'},
+  {id:"c-colorland",text:"Name a land with the ability \"{T}: Add {C}\"", q:'t:land o:"{T}: Add {C}"'},
+  {id:"c-tapland", text:"Name a land that enters tapped and taps for either of two colors", q:'t:land o:"enters tapped" o:" or {"'},
+  {id:"c-cantblock",text:"Name a creature whose rules text says \"can't block\"", q:'t:creature o:"can\'t block"'},
+  {id:"c-prot",    text:"Name a card whose rules text says \"protection from\"", q:'o:"protection from"'},
+  {id:"c-whencast",text:"Name a creature with an ability that starts \"whenever you cast\"", q:'t:creature o:"whenever you cast"'},
+  {id:"c-landfall",text:"Name a creature with landfall that puts or gives +1/+1", q:'t:creature kw:landfall o:"+1/+1"'},
+  {id:"c-bigtoken", text:"Name a card that creates a creature token with 4 or more power", q:"o:/create.*([4-9]|[1-9][0-9])\\/[0-9]+ .*token/"},
+  {id:"c-angelname",text:"Name an Angel that costs five or less", q:"t:angel mv<=5"},
+  {id:"c-cheap-dragon",text:"Name a Dragon with flying that costs four or less", q:"t:dragon kw:flying mv<=4"},
+  {id:"c-wizinst", text:"Name a card that isn't a Wizard but mentions Wizards in its rules text", q:'o:"wizard" -t:wizard'},
+  {id:"c-elfcount",text:"Name a card that isn't an Elf but mentions Elves in its rules text", q:'o:"elf" -t:elf'},
+  {id:"c-goblord", text:"Name a card that isn't a Goblin but mentions Goblins in its rules text (making Goblin tokens doesn't count)", q:'o:"goblin" -t:goblin -o:"goblin creature token"'},
+  /* --- Standard-legal sets only; legal:standard drops a set automatically once it rotates --- */
+  {id:"s-woe", text:"Name a card from Wilds of Eldraine", q:"s:woe legal:standard"},
+  {id:"s-lci", text:"Name a card from The Lost Caverns of Ixalan", q:"s:lci legal:standard"},
+  {id:"s-mkm", text:"Name a card from Murders at Karlov Manor", q:"s:mkm legal:standard"},
+  {id:"s-otj", text:"Name a card from Outlaws of Thunder Junction", q:"s:otj legal:standard"},
+  {id:"s-blb", text:"Name a card from Bloomburrow", q:"s:blb legal:standard"},
+  {id:"s-dsk", text:"Name a card from Duskmourn: House of Horror", q:"s:dsk legal:standard"},
+  {id:"s-fdn", text:"Name a card from Foundations", q:"s:fdn legal:standard"},
+  {id:"s-dft", text:"Name a card from Aetherdrift", q:"s:dft legal:standard"},
+  {id:"s-tdm", text:"Name a card from Tarkir: Dragonstorm", q:"s:tdm legal:standard"},
+  {id:"s-fin", text:"Name a card from the Final Fantasy set", q:"s:fin legal:standard"},
+  {id:"s-eoe", text:"Name a card from Edge of Eternities", q:"s:eoe legal:standard"},
+  {id:"s-om1", text:"Name a card from Through the Omenpaths", q:"s:om1 legal:standard"},
+  {id:"s-spm", text:"Name a card from Marvel's Spider-Man", q:"s:spm legal:standard"},
+  {id:"s-tla", text:"Name a card from Avatar: The Last Airbender", q:"s:tla legal:standard"},
+  {id:"s-ecl", text:"Name a card from Lorwyn Eclipsed", q:"s:ecl legal:standard"},
+  {id:"s-tmt", text:"Name a card from Teenage Mutant Ninja Turtles", q:"s:tmt legal:standard"},
+  {id:"s-sos", text:"Name a card from Secrets of Strixhaven", q:"s:sos legal:standard"},
+  {id:"s-msh", text:"Name a card from Marvel Super Heroes", q:"s:msh legal:standard"},
+  {id:"s-hob", text:"Name a card from The Hobbit", q:"s:hob legal:standard"},
+  {id:"s-fra", text:"Name a card from Reality Fracture", q:"s:fra legal:standard"},
+  {id:"s-trk", text:"Name a card from Star Trek", q:"s:trk legal:standard"},
+  {id:"s-std-legend", text:"Name a legendary creature that's legal in Standard", q:"t:legendary t:creature legal:standard"},
+  {id:"s-std-pw", text:"Name a planeswalker that's legal in Standard", q:"t:planeswalker legal:standard"},
+  {id:"s-std-rare-land", text:"Name a nonbasic land that's legal in Standard", q:"t:land legal:standard"},
+  {id:"s-std-kill", text:"Name a Standard-legal instant that destroys or exiles a creature", q:"t:instant legal:standard (o:\"destroy target creature\" or o:\"exile target creature\")"},
+  /* --- color families --- */
+  {id:"cf-pw-w", text:"Name a white planeswalker", q:"t:planeswalker c:w"},
+  {id:"cf-leg-w", text:"Name a mono-white legendary creature", q:"t:legendary t:creature c=w"},
+  {id:"cf-aura-w", text:"Name a white Aura", q:"t:aura c:w"},
+  {id:"cf-one-w", text:"Name a one-mana white creature", q:"t:creature c=w mv=1"},
+  {id:"cf-two-w", text:"Name a two-mana white creature", q:"t:creature c=w mv=2"},
+  {id:"cf-big-w", text:"Name a white creature that costs six or more", q:"t:creature c=w mv>=6"},
+  {id:"cf-ench-w", text:"Name a white enchantment that isn't an Aura or a creature", q:"t:enchantment -t:aura -t:creature c=w"},
+  {id:"cf-pw-u", text:"Name a blue planeswalker", q:"t:planeswalker c:u"},
+  {id:"cf-leg-u", text:"Name a mono-blue legendary creature", q:"t:legendary t:creature c=u"},
+  {id:"cf-aura-u", text:"Name a blue Aura", q:"t:aura c:u"},
+  {id:"cf-one-u", text:"Name a one-mana blue creature", q:"t:creature c=u mv=1"},
+  {id:"cf-two-u", text:"Name a two-mana blue creature", q:"t:creature c=u mv=2"},
+  {id:"cf-big-u", text:"Name a blue creature that costs six or more", q:"t:creature c=u mv>=6"},
+  {id:"cf-ench-u", text:"Name a blue enchantment that isn't an Aura or a creature", q:"t:enchantment -t:aura -t:creature c=u"},
+  {id:"cf-pw-b", text:"Name a black planeswalker", q:"t:planeswalker c:b"},
+  {id:"cf-leg-b", text:"Name a mono-black legendary creature", q:"t:legendary t:creature c=b"},
+  {id:"cf-aura-b", text:"Name a black Aura", q:"t:aura c:b"},
+  {id:"cf-one-b", text:"Name a one-mana black creature", q:"t:creature c=b mv=1"},
+  {id:"cf-two-b", text:"Name a two-mana black creature", q:"t:creature c=b mv=2"},
+  {id:"cf-big-b", text:"Name a black creature that costs six or more", q:"t:creature c=b mv>=6"},
+  {id:"cf-ench-b", text:"Name a black enchantment that isn't an Aura or a creature", q:"t:enchantment -t:aura -t:creature c=b"},
+  {id:"cf-pw-r", text:"Name a red planeswalker", q:"t:planeswalker c:r"},
+  {id:"cf-leg-r", text:"Name a mono-red legendary creature", q:"t:legendary t:creature c=r"},
+  {id:"cf-aura-r", text:"Name a red Aura", q:"t:aura c:r"},
+  {id:"cf-one-r", text:"Name a one-mana red creature", q:"t:creature c=r mv=1"},
+  {id:"cf-two-r", text:"Name a two-mana red creature", q:"t:creature c=r mv=2"},
+  {id:"cf-big-r", text:"Name a red creature that costs six or more", q:"t:creature c=r mv>=6"},
+  {id:"cf-ench-r", text:"Name a red enchantment that isn't an Aura or a creature", q:"t:enchantment -t:aura -t:creature c=r"},
+  {id:"cf-pw-g", text:"Name a green planeswalker", q:"t:planeswalker c:g"},
+  {id:"cf-leg-g", text:"Name a mono-green legendary creature", q:"t:legendary t:creature c=g"},
+  {id:"cf-aura-g", text:"Name a green Aura", q:"t:aura c:g"},
+  {id:"cf-one-g", text:"Name a one-mana green creature", q:"t:creature c=g mv=1"},
+  {id:"cf-two-g", text:"Name a two-mana green creature", q:"t:creature c=g mv=2"},
+  {id:"cf-big-g", text:"Name a green creature that costs six or more", q:"t:creature c=g mv>=6"},
+  {id:"cf-ench-g", text:"Name a green enchantment that isn't an Aura or a creature", q:"t:enchantment -t:aura -t:creature c=g"},
+  {id:"cf-fly-w", text:"Name a white creature with flying", q:"t:creature c:w kw:flying"},
+  {id:"cf-fly-b", text:"Name a black creature with flying", q:"t:creature c:b kw:flying"},
+  {id:"cf-fly-r", text:"Name a red creature with flying", q:"t:creature c:r kw:flying"},
+  {id:"cf-fly-g", text:"Name a green creature with flying", q:"t:creature c:g kw:flying"},
+  {id:"cf-g-wu", text:"Name a Azorius (white-blue) card", q:"c=wu"},
+  {id:"cf-g-ub", text:"Name a Dimir (blue-black) card", q:"c=ub"},
+  {id:"cf-g-br", text:"Name a Rakdos (black-red) card", q:"c=br"},
+  {id:"cf-g-rg", text:"Name a Gruul (red-green) card", q:"c=rg"},
+  {id:"cf-g-gw", text:"Name a Selesnya (green-white) card", q:"c=gw"},
+  {id:"cf-g-wb", text:"Name a Orzhov (white-black) card", q:"c=wb"},
+  {id:"cf-g-ur", text:"Name a Izzet (blue-red) card", q:"c=ur"},
+  {id:"cf-g-bg", text:"Name a Golgari (black-green) card", q:"c=bg"},
+  {id:"cf-g-rw", text:"Name a Boros (red-white) card", q:"c=rw"},
+  {id:"cf-g-gu", text:"Name a Simic (green-blue) card", q:"c=gu"},
+  {id:"cf-t-wub", text:"Name a Esper (white, blue, black) card", q:"c=wub"},
+  {id:"cf-t-ubr", text:"Name a Grixis (blue, black, red) card", q:"c=ubr"},
+  {id:"cf-t-brg", text:"Name a Jund (black, red, green) card", q:"c=brg"},
+  {id:"cf-t-rgw", text:"Name a Naya (red, green, white) card", q:"c=rgw"},
+  {id:"cf-t-gwu", text:"Name a Bant (green, white, blue) card", q:"c=gwu"},
+  {id:"cf-t-wbg", text:"Name a Abzan (white, black, green) card", q:"c=wbg"},
+  {id:"cf-t-urw", text:"Name a Jeskai (blue, red, white) card", q:"c=urw"},
+  {id:"cf-t-bgu", text:"Name a Sultai (black, green, blue) card", q:"c=bgu"},
+  {id:"cf-t-rwb", text:"Name a Mardu (red, white, black) card", q:"c=rwb"},
+  {id:"cf-t-gur", text:"Name a Temur (green, blue, red) card", q:"c=gur"},
+  /* --- more creature types --- */
+  {id:"ct2-warrior", text:"Name a Warrior", q:"t:warrior t:creature"},
+  {id:"ct2-soldier", text:"Name a Soldier", q:"t:soldier t:creature"},
+  {id:"ct2-knight", text:"Name a Knight", q:"t:knight t:creature"},
+  {id:"ct2-wizard", text:"Name a Wizard", q:"t:wizard t:creature"},
+  {id:"ct2-cleric", text:"Name a Cleric", q:"t:cleric t:creature"},
+  {id:"ct2-shapeshifter", text:"Name a Shapeshifter", q:"t:shapeshifter t:creature"},
+  {id:"ct2-ally", text:"Name an Ally", q:"t:ally t:creature"},
+  {id:"ct2-ape", text:"Name an Ape", q:"t:ape t:creature"},
+  {id:"ct2-bear", text:"Name a Bear", q:"t:bear t:creature"},
+  {id:"ct2-lizard", text:"Name a Lizard", q:"t:lizard t:creature"},
+  {id:"ct2-mouse", text:"Name a Mouse", q:"t:mouse t:creature"},
+  {id:"ct2-otter", text:"Name an Otter", q:"t:otter t:creature"},
+  {id:"ct2-raccoon", text:"Name a Raccoon", q:"t:raccoon t:creature"},
+  {id:"ct2-turtle", text:"Name a Turtle", q:"t:turtle t:creature"},
+  {id:"ct2-wolf", text:"Name a Wolf", q:"t:wolf t:creature"},
+  {id:"ct2-orc", text:"Name an Orc", q:"t:orc t:creature"},
+  {id:"ct2-skeleton", text:"Name a Skeleton", q:"t:skeleton t:creature"},
+  {id:"ct2-werewolf", text:"Name a Werewolf", q:"t:werewolf t:creature"},
+  {id:"ct2-wraith", text:"Name a Wraith", q:"t:wraith t:creature"},
+  {id:"ct2-assassin", text:"Name an Assassin", q:"t:assassin t:creature"},
+  {id:"ct2-monk", text:"Name a Monk", q:"t:monk t:creature"},
+  {id:"ct2-artificer", text:"Name an Artificer", q:"t:artificer t:creature"},
+  {id:"ct2-mutant", text:"Name a Mutant", q:"t:mutant t:creature"},
+  {id:"ct2-robot", text:"Name a Robot", q:"t:robot t:creature"},
+  {id:"ct2-hero", text:"Name a Hero", q:"t:hero t:creature"},
+  {id:"ct2-villain", text:"Name a Villain", q:"t:villain t:creature"},
+  {id:"ct2-halfling", text:"Name a Halfling", q:"t:halfling t:creature"},
+  {id:"ct2-lhurgoyf", text:"Name a Lhurgoyf", q:"t:lhurgoyf t:creature"},
+  {id:"ct2-myr", text:"Name a Myr", q:"t:myr t:creature"},
+  {id:"ct2-thopter", text:"Name a Thopter", q:"t:thopter t:creature"},
+  /* --- more keywords --- */
+  {id:"kw2-flash", text:"Name a card with flash", q:"kw:\"flash\""},
+  {id:"kw2-defender", text:"Name a card with defender", q:"kw:\"defender\""},
+  {id:"kw2-vigilance", text:"Name a card with vigilance", q:"kw:\"vigilance\""},
+  {id:"kw2-deathtouch", text:"Name a card with deathtouch", q:"kw:\"deathtouch\""},
+  {id:"kw2-menace", text:"Name a card with menace", q:"kw:\"menace\""},
+  {id:"kw2-double-strike", text:"Name a card with double strike", q:"kw:\"double strike\""},
+  {id:"kw2-shroud", text:"Name a card with shroud", q:"kw:\"shroud\""},
+  {id:"kw2-exalted", text:"Name a card with exalted", q:"kw:\"exalted\""},
+  {id:"kw2-annihilator", text:"Name a card with annihilator", q:"kw:\"annihilator\""},
+  {id:"kw2-battle-cry", text:"Name a card with battle cry", q:"kw:\"battle cry\""},
+  {id:"kw2-bloodthirst", text:"Name a card with bloodthirst", q:"kw:\"bloodthirst\""},
+  {id:"kw2-connive", text:"Name a card with connive", q:"kw:\"connive\""},
+  {id:"kw2-craft", text:"Name a card with craft", q:"kw:\"craft\""},
+  {id:"kw2-dash", text:"Name a card with dash", q:"kw:\"dash\""},
+  {id:"kw2-devour", text:"Name a card with devour", q:"kw:\"devour\""},
+  {id:"kw2-embalm", text:"Name a card with embalm", q:"kw:\"embalm\""},
+  {id:"kw2-entwine", text:"Name a card with entwine", q:"kw:\"entwine\""},
+  {id:"kw2-escape", text:"Name a card with escape", q:"kw:\"escape\""},
+  {id:"kw2-evolve", text:"Name a card with evolve", q:"kw:\"evolve\""},
+  {id:"kw2-exploit", text:"Name a card with exploit", q:"kw:\"exploit\""},
+  {id:"kw2-extort", text:"Name a card with extort", q:"kw:\"extort\""},
+  {id:"kw2-fabricate", text:"Name a card with fabricate", q:"kw:\"fabricate\""},
+  {id:"kw2-foretell", text:"Name a card with foretell", q:"kw:\"foretell\""},
+  {id:"kw2-hideaway", text:"Name a card with hideaway", q:"kw:\"hideaway\""},
+  {id:"kw2-improvise", text:"Name a card with improvise", q:"kw:\"improvise\""},
+  {id:"kw2-jump-start", text:"Name a card with jump-start", q:"kw:\"jump-start\""},
+  {id:"kw2-mentor", text:"Name a card with mentor", q:"kw:\"mentor\""},
+  {id:"kw2-miracle", text:"Name a card with miracle", q:"kw:\"miracle\""},
+  {id:"kw2-modular", text:"Name a card with modular", q:"kw:\"modular\""},
+  {id:"kw2-monstrosity", text:"Name a card with monstrosity", q:"kw:\"monstrosity\""},
+  {id:"kw2-mutate", text:"Name a card with mutate", q:"kw:\"mutate\""},
+  {id:"kw2-outlast", text:"Name a card with outlast", q:"kw:\"outlast\""},
+  {id:"kw2-overload", text:"Name a card with overload", q:"kw:\"overload\""},
+  {id:"kw2-populate", text:"Name a card with populate", q:"kw:\"populate\""},
+  {id:"kw2-rebound", text:"Name a card with rebound", q:"kw:\"rebound\""},
+  {id:"kw2-renown", text:"Name a card with renown", q:"kw:\"renown\""},
+  {id:"kw2-riot", text:"Name a card with riot", q:"kw:\"riot\""},
+  {id:"kw2-scavenge", text:"Name a card with scavenge", q:"kw:\"scavenge\""},
+  {id:"kw2-soulbond", text:"Name a card with soulbond", q:"kw:\"soulbond\""},
+  {id:"kw2-spectacle", text:"Name a card with spectacle", q:"kw:\"spectacle\""},
+  {id:"kw2-training", text:"Name a card with training", q:"kw:\"training\""},
+  {id:"kw2-transmute", text:"Name a card with transmute", q:"kw:\"transmute\""},
+  {id:"kw2-unleash", text:"Name a card with unleash", q:"kw:\"unleash\""},
+  {id:"kw2-vanishing", text:"Name a card with vanishing", q:"kw:\"vanishing\""},
+  {id:"kw2-wither", text:"Name a card with wither", q:"kw:\"wither\""},
+  {id:"kw2-amass", text:"Name a card with amass", q:"kw:\"amass\""},
+  {id:"kw2-adapt", text:"Name a card with adapt", q:"kw:\"adapt\""},
+  {id:"kw2-afflict", text:"Name a card with afflict", q:"kw:\"afflict\""},
+  {id:"kw2-backup", text:"Name a card with backup", q:"kw:\"backup\""},
+  {id:"kw2-bargain", text:"Name a card with bargain", q:"kw:\"bargain\""},
+  {id:"kw2-blitz", text:"Name a card with blitz", q:"kw:\"blitz\""},
+  {id:"kw2-boast", text:"Name a card with boast", q:"kw:\"boast\""},
+  {id:"kw2-casualty", text:"Name a card with casualty", q:"kw:\"casualty\""},
+  {id:"kw2-cleave", text:"Name a card with cleave", q:"kw:\"cleave\""},
+  {id:"kw2-disturb", text:"Name a card with disturb", q:"kw:\"disturb\""},
+  {id:"kw2-enlist", text:"Name a card with enlist", q:"kw:\"enlist\""},
+  {id:"kw2-encore", text:"Name a card with encore", q:"kw:\"encore\""},
+  {id:"kw2-discover", text:"Name a card with discover", q:"kw:\"discover\""},
+  {id:"kw2-disguise", text:"Name a card with disguise", q:"kw:\"disguise\""},
+  {id:"kw2-collect-evidence", text:"Name a card with collect evidence", q:"kw:\"collect evidence\""},
+  {id:"kw2-offspring", text:"Name a card with offspring", q:"kw:\"offspring\""},
+  {id:"kw2-gift", text:"Name a card with gift", q:"kw:\"gift\""},
+  {id:"kw2-impending", text:"Name a card with impending", q:"kw:\"impending\""},
+  {id:"kw2-saddle", text:"Name a card with saddle", q:"kw:\"saddle\""},
+  {id:"kw2-plot", text:"Name a card with plot", q:"kw:\"plot\""},
+  {id:"kw2-spree", text:"Name a card with spree", q:"kw:\"spree\""},
+  {id:"kw2-ninjutsu", text:"Name a card with ninjutsu", q:"kw:\"ninjutsu\""},
+  {id:"kw2-bushido", text:"Name a card with bushido", q:"kw:\"bushido\""},
+  {id:"kw2-flanking", text:"Name a card with flanking", q:"kw:\"flanking\""},
+  {id:"kw2-buyback", text:"Name a card with buyback", q:"kw:\"buyback\""},
+  {id:"kw2-threshold", text:"Name a card with threshold", q:"kw:\"threshold\""},
+  {id:"kw2-retrace", text:"Name a card with retrace", q:"kw:\"retrace\""},
+  {id:"kw2-bestow", text:"Name a card with bestow", q:"kw:\"bestow\""},
+  {id:"kw2-heroic", text:"Name a card with heroic", q:"kw:\"heroic\""},
+  {id:"kw2-constellation", text:"Name a card with constellation", q:"kw:\"constellation\""},
+  {id:"kw2-raid", text:"Name a card with raid", q:"kw:\"raid\""},
+  {id:"kw2-revolt", text:"Name a card with revolt", q:"kw:\"revolt\""},
+  {id:"kw2-celebration", text:"Name a card with celebration", q:"kw:\"celebration\""},
+  {id:"kw2-toxic", text:"Name a card with toxic", q:"kw:\"toxic\""},
+  {id:"kw2-for-mirrodin", text:"Name a card with For Mirrodin!", q:"kw:\"for mirrodin!\""},
+  /* --- more effects --- */
+  {id:"eff-cantcounter", text:"Name a card that \"can't be countered\"", q:"o:\"can't be countered\""},
+  {id:"eff-cntcre", text:"Name a card that counters a creature spell", q:"o:\"counter target creature spell\""},
+  {id:"eff-cntnon", text:"Name a card that counters a noncreature spell", q:"o:\"counter target noncreature spell\""},
+  {id:"eff-tap", text:"Name a card whose rules text says \"tap target creature\"", q:"o:\"tap target creature\""},
+  {id:"eff-free", text:"Name a card that lets you cast a spell \"without paying its mana cost\"", q:"o:\"without paying its mana cost\""},
+  {id:"eff-copyspell", text:"Name a card that copies an instant or sorcery", q:"o:\"copy target instant or sorcery\""},
+  {id:"eff-unblock", text:"Name a card that says \"can't be blocked\"", q:"o:\"can't be blocked\""},
+  {id:"eff-phase", text:"Name a card that phases something out", q:"o:\"phases out\""},
+  {id:"eff-goad", text:"Name a card that goads", q:"o:goad"},
+  {id:"eff-monarch", text:"Name a card that makes you the monarch", q:"o:\"become the monarch\""},
+  {id:"eff-initiative", text:"Name a card that has you take the initiative", q:"o:\"take the initiative\""},
+  {id:"eff-venture", text:"Name a card that ventures into the dungeon", q:"o:\"venture into the dungeon\""},
+  {id:"eff-energy", text:"Name a card that gives you energy", q:"o:\"{E}\""},
+  {id:"eff-poison", text:"Name a card that gives a player poison counters", q:"o:\"poison counter\""},
+  {id:"eff-charge", text:"Name a card that uses charge counters", q:"o:\"charge counter\""},
+  {id:"eff-minus1", text:"Name a card that puts -1/-1 counters on creatures", q:"o:\"-1/-1 counter\""},
+  {id:"eff-minus22", text:"Name a card that gives a creature -2/-2", q:"o:\"-2/-2\""},
+  {id:"eff-plus33", text:"Name a card that gives a creature +3/+3", q:"o:\"+3/+3\""},
+  {id:"eff-landkill", text:"Name a card that destroys a land", q:"o:\"destroy target land\""},
+  {id:"eff-returnall", text:"Name a card that returns every creature to its owners' hands", q:"o:\"return all\" o:\"to their owners' hands\""},
+  {id:"eff-flashgrant", text:"Name a card that lets you cast spells as though they had flash", q:"o:\"as though it had flash\" or o:\"as though they had flash\""},
+  {id:"eff-hexeot", text:"Name a card that gives a creature hexproof until end of turn", q:"o:\"hexproof until end of turn\""},
+  {id:"eff-indeot", text:"Name a card that gives a creature indestructible until end of turn", q:"o:\"indestructible until end of turn\""},
+  {id:"eff-scry1", text:"Name a one-mana spell that scrys", q:"(t:instant or t:sorcery) mv=1 o:scry"},
+  {id:"eff-loot", text:"Name a card that says \"draw a card, then discard a card\"", q:"o:\"draw a card, then discard a card\""},
+  {id:"eff-wheel", text:"Name a card that makes players discard their hands and draw new cards", q:"o:\"discards their hand\" o:draw"},
+  {id:"eff-fog", text:"Name a card that prevents all combat damage", q:"o:\"prevent all combat damage\""},
+  {id:"eff-lifedouble", text:"Name a card whose rules text says \"twice that many\" or \"double the\"", q:"o:\"twice that many\" or o:\"double the\""},
+  {id:"eff-sacart", text:"Name a card whose rules text says \"sacrifice an artifact\"", q:"o:\"sacrifice an artifact\""},
+  {id:"eff-perland", text:"Name a card whose rules text says \"for each land you control\"", q:"o:\"for each land you control\""},
+  {id:"eff-percre", text:"Name a card whose rules text says \"for each creature you control\"", q:"o:\"for each creature you control\""},
+  {id:"eff-etbdraw", text:"Name a creature that has you draw a card when it enters", q:"t:creature o:\"when\" o:\"enters\" o:\"draw a card\""},
+  {id:"eff-diestoken", text:"Name a creature that creates a token when it dies", q:"t:creature o:\"dies\" o:\"create\""},
+  {id:"eff-attacktrig", text:"Name a creature with an ability that triggers whenever it attacks", q:"t:creature o:\"whenever\" o:attacks"},
+  {id:"eff-upkeep", text:"Name a card with an ability that triggers \"at the beginning of your upkeep\"", q:"o:\"at the beginning of your upkeep\""},
+  {id:"eff-endstep", text:"Name a card with an ability that triggers at the beginning of the end step", q:"o:\"at the beginning of your end step\" or o:\"at the beginning of the end step\""},
+  {id:"eff-landtutor", text:"Name a card that puts a basic land card from your library into your hand", q:"o:\"basic land card\" o:\"into your hand\""},
+  {id:"eff-gy2hand", text:"Name a card that returns a card from your graveyard to your hand", q:"o:\"from your graveyard to your hand\""},
+  {id:"eff-exileart", text:"Name a card that exiles a target artifact or a target enchantment", q:"o:\"exile target artifact\" or o:\"exile target enchantment\""},
+  {id:"eff-burnplayer", text:"Name a card whose rules text says it deals damage \"to each opponent\"", q:"o:\"damage to each opponent\""},
+  /* --- stats and rarity --- */
+  {id:"st-44", text:"Name a four-mana 4/4 creature", q:"t:creature mv=4 pow=4 tou=4"},
+  {id:"st-55", text:"Name a five-mana 5/5 creature", q:"t:creature mv=5 pow=5 tou=5"},
+  {id:"st-13", text:"Name a two-mana 1/3 creature", q:"t:creature mv=2 pow=1 tou=3"},
+  {id:"st-01", text:"Name a creature that's exactly 0/1", q:"t:creature pow=0 tou=1"},
+  {id:"st-big-cheap", text:"Name a creature with 7 or more power that costs five or less", q:"t:creature pow>=7 mv<=5"},
+  {id:"st-tough7", text:"Name a creature with 7 or more toughness", q:"t:creature tou>=7"},
+  {id:"st-pow1-5", text:"Name a creature with 1 power that costs five or more", q:"t:creature pow=1 mv>=5"},
+  {id:"st-32", text:"Name a two-mana 3/2 creature", q:"t:creature mv=2 pow=3 tou=2"},
+  {id:"st-21", text:"Name a one-mana 2/1 creature", q:"t:creature mv=1 pow=2 tou=1"},
+  {id:"st-66", text:"Name a six-mana 6/6 creature", q:"t:creature mv=6 pow=6 tou=6"},
+  {id:"ra-unc-dragon", text:"Name an uncommon Dragon", q:"r:uncommon t:dragon"},
+  {id:"ra-com-angel", text:"Name a common or uncommon Angel", q:"(r:common or r:uncommon) t:angel"},
+  {id:"ra-rare-land", text:"Name a rare land", q:"r:rare t:land"},
+  {id:"ra-myth-inst", text:"Name a mythic rare instant or sorcery", q:"r:mythic (t:instant or t:sorcery)"},
+  {id:"ra-com-aura", text:"Name a common Aura", q:"r:common t:aura"},
+  {id:"ra-unc-artcre", text:"Name an uncommon artifact creature", q:"r:uncommon t:artifact t:creature"},
+  {id:"ra-rare-equip", text:"Name a rare Equipment", q:"r:rare t:equipment"},
+  {id:"ra-com-flier", text:"Name a common creature with flying", q:"r:common t:creature kw:flying"},
+  {id:"ra-myth-art", text:"Name a mythic rare artifact", q:"r:mythic t:artifact"},
+  {id:"ra-unc-pw", text:"Name an uncommon planeswalker", q:"r:uncommon t:planeswalker"},
+  {id:"ra-com-removal2", text:"Name a common instant that deals damage", q:"r:common t:instant o:damage"},
+  /* --- spells by color and cost --- */
+  {id:"cc-w-inst-1", text:"Name a one-mana white instant", q:"t:instant c=w mv=1"},
+  {id:"cc-w-inst-2", text:"Name a two-mana white instant", q:"t:instant c=w mv=2"},
+  {id:"cc-w-inst-3", text:"Name a three-mana white instant", q:"t:instant c=w mv=3"},
+  {id:"cc-w-sorc-1", text:"Name a one-mana white sorcery", q:"t:sorcery c=w mv=1"},
+  {id:"cc-w-sorc-2", text:"Name a two-mana white sorcery", q:"t:sorcery c=w mv=2"},
+  {id:"cc-w-sorc-3", text:"Name a three-mana white sorcery", q:"t:sorcery c=w mv=3"},
+  {id:"cc-u-inst-2", text:"Name a two-mana blue instant", q:"t:instant c=u mv=2"},
+  {id:"cc-u-inst-3", text:"Name a three-mana blue instant", q:"t:instant c=u mv=3"},
+  {id:"cc-u-sorc-1", text:"Name a one-mana blue sorcery", q:"t:sorcery c=u mv=1"},
+  {id:"cc-u-sorc-2", text:"Name a two-mana blue sorcery", q:"t:sorcery c=u mv=2"},
+  {id:"cc-u-sorc-3", text:"Name a three-mana blue sorcery", q:"t:sorcery c=u mv=3"},
+  {id:"cc-b-inst-1", text:"Name a one-mana black instant", q:"t:instant c=b mv=1"},
+  {id:"cc-b-inst-2", text:"Name a two-mana black instant", q:"t:instant c=b mv=2"},
+  {id:"cc-b-inst-3", text:"Name a three-mana black instant", q:"t:instant c=b mv=3"},
+  {id:"cc-b-sorc-1", text:"Name a one-mana black sorcery", q:"t:sorcery c=b mv=1"},
+  {id:"cc-b-sorc-2", text:"Name a two-mana black sorcery", q:"t:sorcery c=b mv=2"},
+  {id:"cc-b-sorc-3", text:"Name a three-mana black sorcery", q:"t:sorcery c=b mv=3"},
+  {id:"cc-r-inst-1", text:"Name a one-mana red instant", q:"t:instant c=r mv=1"},
+  {id:"cc-r-inst-2", text:"Name a two-mana red instant", q:"t:instant c=r mv=2"},
+  {id:"cc-r-inst-3", text:"Name a three-mana red instant", q:"t:instant c=r mv=3"},
+  {id:"cc-r-sorc-1", text:"Name a one-mana red sorcery", q:"t:sorcery c=r mv=1"},
+  {id:"cc-r-sorc-2", text:"Name a two-mana red sorcery", q:"t:sorcery c=r mv=2"},
+  {id:"cc-r-sorc-3", text:"Name a three-mana red sorcery", q:"t:sorcery c=r mv=3"},
+  {id:"cc-g-inst-2", text:"Name a two-mana green instant", q:"t:instant c=g mv=2"},
+  {id:"cc-g-inst-3", text:"Name a three-mana green instant", q:"t:instant c=g mv=3"},
+  {id:"cc-g-sorc-1", text:"Name a one-mana green sorcery", q:"t:sorcery c=g mv=1"},
+  {id:"cc-g-sorc-2", text:"Name a two-mana green sorcery", q:"t:sorcery c=g mv=2"},
+  {id:"cc-g-sorc-3", text:"Name a three-mana green sorcery", q:"t:sorcery c=g mv=3"},
+  /* --- creature type pairs and type + color --- */
+  {id:"tp-human-wizard", text:"Name a Human Wizard", q:"t:human t:wizard"},
+  {id:"tp-human-warrior", text:"Name a Human Warrior", q:"t:human t:warrior"},
+  {id:"tp-human-cleric", text:"Name a Human Cleric", q:"t:human t:cleric"},
+  {id:"tp-human-rogue", text:"Name a Human Rogue", q:"t:human t:rogue"},
+  {id:"tp-human-knight", text:"Name a Human Knight", q:"t:human t:knight"},
+  {id:"tp-elf-warrior", text:"Name an Elf Warrior", q:"t:elf t:warrior"},
+  {id:"tp-goblin-warrior", text:"Name a Goblin Warrior", q:"t:goblin t:warrior"},
+  {id:"tp-vampire-rogue", text:"Name a Vampire Rogue", q:"t:vampire t:rogue"},
+  {id:"tp-vampire-knight", text:"Name a Vampire Knight", q:"t:vampire t:knight"},
+  {id:"tp-merfolk-wizard", text:"Name a Merfolk Wizard", q:"t:merfolk t:wizard"},
+  {id:"tp-zombie-warrior", text:"Name a Zombie Warrior", q:"t:zombie t:warrior"},
+  {id:"tp-spirit-cleric", text:"Name a Spirit Cleric", q:"t:spirit t:cleric"},
+  {id:"tp-dwarf-warrior", text:"Name a Dwarf Warrior", q:"t:dwarf t:warrior"},
+  {id:"tp-human-soldier-that-costs-one", text:"Name a Human Soldier that costs one", q:"t:human t:soldier mv=1"},
+  {id:"tp-cat-warrior", text:"Name a Cat Warrior", q:"t:cat t:warrior"},
+  {id:"tp-human-monk", text:"Name a Human Monk", q:"t:human t:monk"},
+  {id:"tc-a-black-zombie-that-costs-three", text:"Name a black Zombie that costs three", q:"t:zombie c:b mv=3"},
+  {id:"tc-a-green-elf-that-costs-one", text:"Name a green Elf that costs one", q:"t:elf c:g mv=1"},
+  {id:"tc-a-red-goblin-with-haste", text:"Name a red Goblin with haste", q:"t:goblin c:r kw:haste"},
+  {id:"tc-a-white-angel-with-lifelink", text:"Name a white Angel with lifelink", q:"t:angel c:w kw:lifelink"},
+  {id:"tc-a-blue-merfolk-that-costs-two", text:"Name a blue Merfolk that costs two", q:"t:merfolk c:u mv=2"},
+  {id:"tc-a-black-vampire-with-flying", text:"Name a black Vampire with flying", q:"t:vampire c:b kw:flying"},
+  {id:"tc-a-green-beast-that-costs-five-or-more", text:"Name a green Beast that costs five or more", q:"t:beast c:g mv>=5"},
+  {id:"tc-a-red-dragon-that-costs-six-or-more", text:"Name a red Dragon that costs six or more", q:"t:dragon c:r mv>=6"},
+  {id:"tc-a-white-cat-creature", text:"Name a white Cat creature", q:"t:cat t:creature c:w"},
+  {id:"tc-a-blue-faerie-with-flash", text:"Name a blue Faerie with flash", q:"t:faerie kw:flash"},
+  {id:"tc-a-green-spider-with-reach", text:"Name a green Spider with reach", q:"t:spider kw:reach"},
+  {id:"tc-a-white-bird-with-flying", text:"Name a white Bird with flying", q:"t:bird c:w kw:flying"},
+  {id:"tc-a-black-rat", text:"Name a black Rat", q:"t:rat c:b"},
+  {id:"tc-a-red-elemental", text:"Name a red Elemental", q:"t:elemental c:r t:creature"},
+  {id:"tc-a-blue-wizard-with-flying", text:"Name a blue Wizard with flying", q:"t:wizard c:u kw:flying"},
+  {id:"tc-a-white-soldier-that-costs-two", text:"Name a white Soldier that costs two", q:"t:soldier c:w mv=2"},
+  {id:"tc-a-green-dinosaur", text:"Name a green Dinosaur", q:"t:dinosaur c:g"},
+  {id:"tc-a-black-demon-with-flying", text:"Name a black Demon with flying", q:"t:demon c:b kw:flying"},
+  {id:"tc-a-blue-sphinx-that-costs-six-or-more", text:"Name a blue Sphinx that costs six or more", q:"t:sphinx mv>=6"},
+  {id:"tc-an-artifact-creature-that-costs-two", text:"Name an artifact creature that costs two", q:"t:artifact t:creature mv=2"},
+  /* --- lands --- */
+  {id:"ld-desert", text:"Name a Desert", q:"t:desert"},
+  {id:"ld-gate", text:"Name a Gate", q:"t:gate"},
+  {id:"ld-cave", text:"Name a Cave", q:"t:cave"},
+  {id:"ld-manland", text:"Name a land that can turn itself into a creature", q:"t:land o:\"becomes a\" o:creature"},
+  {id:"ld-dualtype", text:"Name a nonbasic land with a basic land type, like Plains Island, that taps for either of two colors", q:"t:land -t:basic (t:plains or t:island or t:swamp or t:mountain or t:forest) o:\"or {\""},
+  {id:"ld-utility", text:"Name a land with an activated ability that does something other than add one mana", q:"t:land o:/\\\\}: / -o:\"add one mana\""},
+  {id:"ld-sac", text:"Name a land whose rules text says \"sacrifice\"", q:"t:land o:\"sacrifice\""},
+  {id:"ld-legendary-std", text:"Name a land that taps for either of two colors and doesn't enter tapped or cost life", q:"t:land -t:basic -o:\"enters tapped\" o:\" or {\" -o:\"pay 1 life\""},
+  /* --- flavor text mentions --- */
+  {id:"ft2-gideon", text:"Name a card whose flavor text mentions Gideon", q:"ft:gideon"},
+  {id:"ft2-liliana", text:"Name a card whose flavor text mentions Liliana", q:"ft:liliana"},
+  {id:"ft2-chandra", text:"Name a card whose flavor text mentions Chandra", q:"ft:chandra"},
+  {id:"ft2-nissa", text:"Name a card whose flavor text mentions Nissa", q:"ft:nissa"},
+  {id:"ft2-teferi", text:"Name a card whose flavor text mentions Teferi", q:"ft:teferi"},
+  {id:"ft2-bolas", text:"Name a card whose flavor text mentions Bolas", q:"ft:bolas"},
+  {id:"ft2-elspeth", text:"Name a card whose flavor text mentions Elspeth", q:"ft:elspeth"},
+  {id:"ft2-karn", text:"Name a card whose flavor text mentions Karn", q:"ft:karn"},
+  {id:"ft2-ajani", text:"Name a card whose flavor text mentions Ajani", q:"ft:ajani"},
+  {id:"ft2-sorin", text:"Name a card whose flavor text mentions Sorin", q:"ft:sorin"},
+  {id:"ft2-garruk", text:"Name a card whose flavor text mentions Garruk", q:"ft:garruk"},
+  {id:"ft2-vraska", text:"Name a card whose flavor text mentions Vraska", q:"ft:vraska"},
+  {id:"ft2-jace", text:"Name a card whose flavor text mentions Jace", q:"ft:jace"},
+  {id:"ft2-gerrard", text:"Name a card whose flavor text mentions Gerrard", q:"ft:gerrard"},
+  {id:"ft2-yawgmoth", text:"Name a card whose flavor text mentions Yawgmoth", q:"ft:yawgmoth"},
+  {id:"ft2-serra", text:"Name a card whose flavor text mentions Serra", q:"ft:serra"},
+  {id:"ft2-dominaria", text:"Name a card whose flavor text mentions Dominaria", q:"ft:dominaria"},
+  {id:"ft2-zendikar", text:"Name a card whose flavor text mentions Zendikar", q:"ft:zendikar"},
+  {id:"ft2-innistrad", text:"Name a card whose flavor text mentions Innistrad", q:"ft:innistrad"},
+  {id:"ft2-kamigawa", text:"Name a card whose flavor text mentions Kamigawa", q:"ft:kamigawa"},
+  /* --- more artists --- */
+  {id:"ar2-rk-post", text:"Name a card illustrated by Rk Post", q:"a:\"rk post\""},
+  {id:"ar2-wayne-reynolds", text:"Name a card illustrated by Wayne Reynolds", q:"a:\"wayne reynolds\""},
+  {id:"ar2-steve-argyle", text:"Name a card illustrated by Steve Argyle", q:"a:\"steve argyle\""},
+  {id:"ar2-ryan-pancoast", text:"Name a card illustrated by Ryan Pancoast", q:"a:\"ryan pancoast\""},
+  {id:"ar2-svetlin-velinov", text:"Name a card illustrated by Svetlin Velinov", q:"a:\"svetlin velinov\""},
+  {id:"ar2-greg-staples", text:"Name a card illustrated by Greg Staples", q:"a:\"greg staples\""},
+  {id:"ar2-johannes-voss", text:"Name a card illustrated by Johannes Voss", q:"a:\"johannes voss\""},
+  {id:"ar2-anna-steinbauer", text:"Name a card illustrated by Anna Steinbauer", q:"a:\"anna steinbauer\""},
+  {id:"ar2-kekai-kotaki", text:"Name a card illustrated by Kekai Kotaki", q:"a:\"kekai kotaki\""},
+  {id:"ar2-igor-kieryluk", text:"Name a card illustrated by Igor Kieryluk", q:"a:\"igor kieryluk\""},
+  {id:"ar2-nils-hamm", text:"Name a card illustrated by Nils Hamm", q:"a:\"nils hamm\""},
+  {id:"ar2-cynthia-sheppard", text:"Name a card illustrated by Cynthia Sheppard", q:"a:\"cynthia sheppard\""},
+  {id:"ar2-howard-lyon", text:"Name a card illustrated by Howard Lyon", q:"a:\"howard lyon\""},
+  {id:"ar2-daarken", text:"Name a card illustrated by Daarken", q:"a:\"daarken\""},
+  {id:"ar2-jason-rainville", text:"Name a card illustrated by Jason Rainville", q:"a:\"jason rainville\""},
+  {id:"ar2-zoltan-boros", text:"Name a card illustrated by Zoltan Boros", q:"a:\"zoltan boros\""},
+  {id:"ar2-dan-scott", text:"Name a card illustrated by Dan Scott", q:"a:\"dan scott\""},
+  {id:"ar2-eric-deschamps", text:"Name a card illustrated by Eric Deschamps", q:"a:\"eric deschamps\""},
+  {id:"ar2-jason-felix", text:"Name a card illustrated by Jason Felix", q:"a:\"jason felix\""},
+  /* --- odds and ends --- */
+  {id:"mx-colorless-sym", text:"Name a card with {C} in its mana cost", q:"m:{C}"},
+  {id:"mx-snow-sym", text:"Name a card with snow mana in its cost", q:"m:{S}"},
+  {id:"mx-double-x", text:"Name a card with two X's in its mana cost, like {X}{X}", q:"m:{X}{X}"},
+  {id:"mx-gold-pw", text:"Name a multicolored planeswalker", q:"t:planeswalker c:m"},
+  {id:"mx-legart-equip", text:"Name a legendary Equipment", q:"t:legendary t:equipment"},
+  {id:"mx-leg-vehicle", text:"Name a legendary Vehicle", q:"t:legendary t:vehicle"},
+  {id:"mx-pw-creature", text:"Name a two-mana legendary creature", q:"t:legendary t:creature mv=2"},
+  {id:"mx-ench-art", text:"Name an enchantment artifact", q:"t:enchantment t:artifact"},
+  {id:"mx-inst-cre", text:"Name a creature card with an Adventure that's an instant", q:"is:adventure t:instant"},
+  {id:"mx-flash-ench", text:"Name an enchantment with flash", q:"t:enchantment kw:flash"},
+  {id:"mx-dfc-pw", text:"Name a planeswalker that's double-faced", q:"t:planeswalker (is:transform or is:mdfc)"},
+  {id:"mx-eight-drop", text:"Name a creature that costs exactly eight", q:"t:creature mv=8"},
+  {id:"mx-zero-creature", text:"Name an artifact creature that costs zero", q:"t:artifact t:creature mv=0"},
+  {id:"mx-std-uncommon", text:"Name a Standard-legal uncommon creature", q:"r:uncommon t:creature legal:standard"},
+  {id:"mx-std-mythic", text:"Name a Standard-legal mythic rare", q:"r:mythic legal:standard"},
+  {id:"mx-std-common-removal", text:"Name a Standard-legal common that destroys or exiles a creature", q:"r:common legal:standard (o:\"destroy target creature\" or o:\"exile target creature\")"},
+  /* --- remaining EDHREC top creature types --- */
+  {id:"ct3-human", text:"Name a Human creature that costs three or less", q:"t:human t:creature mv<=3"},
+  {id:"ct3-saproling", text:"Name a Saproling or a card that makes Saprolings", q:"(t:saproling or o:\"saproling\")"},
+  {id:"ct3-spacecraft", text:"Name a Spacecraft", q:"t:spacecraft"},
+  {id:"ct3-tyranid", text:"Name a Tyranid", q:"t:tyranid"},
+  {id:"ct3-scarecrow", text:"Name a Scarecrow", q:"t:scarecrow"},
+  /* --- what's in the art (Scryfall art tags) --- */
+  {id:"art-sword", text:"Name a card with a sword in its art", q:"art:sword"},
+  {id:"art-axe", text:"Name a card with an axe in its art", q:"art:axe"},
+  {id:"art-bow", text:"Name a card with a bow and arrow in its art", q:"art:bow"},
+  {id:"art-shield", text:"Name a card with a shield in its art", q:"art:shield"},
+  {id:"art-crown", text:"Name a card with a crown in its art", q:"art:crown"},
+  {id:"art-tree", text:"Name a card with a tree in its art", q:"art:tree"},
+  {id:"art-volcano", text:"Name a card with a volcano in its art", q:"art:volcano"},
+  {id:"art-ocean", text:"Name a card with the ocean in its art", q:"art:ocean"},
+  {id:"art-river", text:"Name a card with a river in its art", q:"art:river"},
+  {id:"art-castle", text:"Name a card with a castle in its art", q:"art:castle"},
+  {id:"art-tower", text:"Name a card with a tower in its art", q:"art:tower"},
+  {id:"art-ruins", text:"Name a card with ruins in its art", q:"art:ruins"},
+  {id:"art-city", text:"Name a card with a city in its art", q:"art:city"},
+  {id:"art-fire", text:"Name a card with fire in its art", q:"art:fire"},
+  {id:"art-lightning", text:"Name a card with lightning in its art", q:"art:lightning"},
+  {id:"art-snow", text:"Name a card with snow in its art", q:"art:snow"},
+  {id:"art-stars", text:"Name a card with stars in its art", q:"art:stars"},
+  {id:"art-sun", text:"Name a card with the sun in its art", q:"art:sun"},
+  {id:"art-rainbow", text:"Name a card with a rainbow in its art", q:"art:rainbow"},
+  {id:"art-flower", text:"Name a card with flowers in its art", q:"art:flower"},
+  {id:"art-rose", text:"Name a card with a rose in its art", q:"art:rose"},
+  {id:"art-feather", text:"Name a card with feathers in its art", q:"art:feather"},
+  {id:"art-wings", text:"Name a card with wings in its art", q:"art:wings"},
+  {id:"art-horns", text:"Name a card with horns in its art", q:"art:horns"},
+  {id:"art-mask", text:"Name a card with a mask in its art", q:"art:mask"},
+  {id:"art-eye", text:"Name a card with a giant eye in its art", q:"art:eye"},
+  {id:"art-hand", text:"Name a card with a hand reaching out in its art", q:"art:hand"},
+  {id:"art-blood", text:"Name a card with blood in its art", q:"art:blood"},
+  {id:"art-bones", text:"Name a card with bones in its art", q:"art:bones"},
+  {id:"art-coin", text:"Name a card with coins in its art", q:"art:coin"},
+  {id:"art-gem", text:"Name a card with a gem in its art", q:"art:gem"},
+  {id:"art-potion", text:"Name a card with a potion in its art", q:"art:potion"},
+  {id:"art-cauldron", text:"Name a card with a cauldron in its art", q:"art:cauldron"},
+  {id:"art-scroll", text:"Name a card with a scroll in its art", q:"art:scroll"},
+  {id:"art-map", text:"Name a card with a map in its art", q:"art:map"},
+  {id:"art-key", text:"Name a card with a key in its art", q:"art:key"},
+  {id:"art-door", text:"Name a card with a door in its art", q:"art:door"},
+  {id:"art-portal", text:"Name a card with a portal in its art", q:"art:portal"},
+  {id:"art-mirror", text:"Name a card with a mirror in its art", q:"art:mirror"},
+  {id:"art-clock", text:"Name a card with a clock in its art", q:"art:clock"},
+  {id:"art-chain", text:"Name a card with chains in its art", q:"art:chain"},
+  {id:"art-cage", text:"Name a card with a cage in its art", q:"art:cage"},
+  {id:"art-boat", text:"Name a card with a boat in its art", q:"art:boat"},
+  {id:"art-hammer", text:"Name a card with a hammer in its art", q:"art:hammer"},
+  {id:"art-anvil", text:"Name a card with an anvil in its art", q:"art:anvil"},
+  {id:"art-lantern", text:"Name a card with a lantern in its art", q:"art:lantern"},
+  {id:"art-torch", text:"Name a card with a torch in its art", q:"art:torch"},
+  {id:"art-statue", text:"Name a card with a statue in its art", q:"art:statue"},
+  {id:"art-grave", text:"Name a card with a grave in its art", q:"art:grave"},
+  {id:"art-coffin", text:"Name a card with a coffin in its art", q:"art:coffin"},
+  {id:"art-tentacle", text:"Name a card with tentacles in its art", q:"art:tentacle"},
+  {id:"art-spider-web", text:"Name a card with a spider web in its art", q:"art:spider-web"},
+  {id:"art-egg", text:"Name a card with an egg in its art", q:"art:egg"},
+  {id:"art-horse", text:"Name a card with a horse in its art", q:"art:horse"},
+  {id:"art-wolf", text:"Name a card with a wolf in its art", q:"art:wolf"},
+  {id:"art-dog", text:"Name a card with a dog in its art", q:"art:dog"},
+  {id:"art-fish", text:"Name a card with a fish in its art", q:"art:fish"},
+  {id:"art-octopus", text:"Name a card with an octopus in its art", q:"art:octopus"},
+  {id:"art-frog", text:"Name a card with a frog in its art", q:"art:frog"},
+  {id:"art-snake", text:"Name a card with a snake in its art", q:"art:snake"},
+  {id:"art-butterfly", text:"Name a card with a butterfly in its art", q:"art:butterfly"},
+  {id:"art-bee", text:"Name a card with a bee in its art", q:"art:bee"},
+  {id:"art-spear", text:"Name a card with a spear in its art", q:"art:spear"},
+  {id:"art-dagger", text:"Name a card with a dagger in its art", q:"art:dagger"},
+  {id:"art-staff", text:"Name a card with a staff in its art", q:"art:staff"},
+  {id:"art-wand", text:"Name a card with a wand in its art", q:"art:wand"},
+  {id:"art-helmet", text:"Name a card with a helmet in its art", q:"art:helmet"},
+  {id:"art-banner", text:"Name a card with a banner or flag in its art", q:"art:banner"},
+  {id:"art-bell", text:"Name a card with a bell in its art", q:"art:bell"},
+  {id:"art-harp", text:"Name a card with a musical instrument in its art", q:"art:harp"},
+  {id:"art-pumpkin", text:"Name a card with a pumpkin in its art", q:"art:pumpkin"},
+  {id:"art-apple", text:"Name a card with an apple in its art", q:"art:apple"},
+  {id:"art-bread", text:"Name a card with bread in its art", q:"art:bread"},
+  {id:"art-wine", text:"Name a card with wine in its art", q:"art:wine"},
+  {id:"art-smoke", text:"Name a card with smoke in its art", q:"art:smoke"},
+  {id:"art-tornado", text:"Name a card with a tornado in its art", q:"art:tornado"},
+  {id:"art-crystal", text:"Name a card with crystals in its art", q:"art:crystal"},
+  {id:"art-glowing-eyes", text:"Name a card with glowing eyes in its art", q:"art:glowing-eyes"},
+  {id:"art-scar", text:"Name a card with a scar in its art", q:"art:scar"},
+  {id:"art-tattoo", text:"Name a card with tattoos in its art", q:"art:tattoo"},
+  {id:"art-skull-and-crossbones", text:"Name a card with a skull and crossbones in its art", q:"art:skull-and-crossbones"},
+  {id:"art-cannon", text:"Name a card with a cannon in its art", q:"art:cannon"},
+  {id:"art-gun", text:"Name a card with a gun in its art", q:"art:gun"},
+  {id:"art-robot", text:"Name a card with a robot in its art", q:"art:robot"},
+  {id:"art-planet", text:"Name a card with a planet in its art", q:"art:planet"},
+  {id:"art-moon-phases", text:"Name a card with more than one moon in its art", q:"art:moon-phases"},
+  {id:"art-eclipse", text:"Name a card with an eclipse in its art", q:"art:eclipse"},
+  {id:"art-lighthouse", text:"Name a card with a lighthouse in its art", q:"art:lighthouse"},
+  {id:"art-windmill", text:"Name a card with a windmill in its art", q:"art:windmill"},
+  {id:"art-well", text:"Name a card with a well in its art", q:"art:well"},
+  {id:"art-campfire", text:"Name a card with a campfire in its art", q:"art:campfire"},
+  {id:"art-tent", text:"Name a card with a tent in its art", q:"art:tent"},
+  {id:"art-bed", text:"Name a card with a bed in its art", q:"art:bed"},
+  {id:"art-table", text:"Name a card with a table in its art", q:"art:table"},
+  {id:"art-feast", text:"Name a card with a feast in its art", q:"art:feast"},
+  {id:"art-library", text:"Name a card with a library in its art", q:"art:library"},
+  {id:"art-bookshelf", text:"Name a card with a bookshelf in its art", q:"art:bookshelf"},
+  {id:"art-quill", text:"Name a card with a quill pen in its art", q:"art:quill"},
+  {id:"art-candle-light", text:"Name a card with candlelight in its art", q:"art:candle-light"},
+  {id:"art-hourglass", text:"Name a card with an hourglass in its art", q:"art:hourglass"},
+  {id:"art-dice", text:"Name a card with dice in its art", q:"art:dice"},
+  {id:"art-playing-cards", text:"Name a card with playing cards in its art", q:"art:playing-cards"}
+];
+
+/* ---------- date + seeded rotation ---------- */
+function dateKey(d=new Date()){
+  return new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
+}
+function nyClock(d=new Date()){
+  const p=new Intl.DateTimeFormat("en-US",{timeZone:TZ,hour12:false,hour:"2-digit",minute:"2-digit",second:"2-digit"}).formatToParts(d);
+  const g=t=>+p.find(x=>x.type===t).value; return (g("hour")%24)*3600+g("minute")*60+g("second");
+}
+function dayNumber(key){ const [y,m,d]=key.split("-").map(Number); return Math.round((Date.UTC(y,m-1,d)-LAUNCH)/864e5)+1; }
+function seedFrom(str){ let h=1779033703^str.length; for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19;} return ()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return (h^=h>>>16)>>>0;}; }
+function rng(str){ let a=seedFrom(str)(); return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}; }
+function shuffle(arr,r){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+/* 12 candidates a day; the first 7 that load are used. No repeats inside a cycle. */
+function promptsFor(key){
+  const per=12, n=dayNumber(key)-1, k=Math.max(1,Math.floor(BANK.length/per));
+  const cycle=Math.floor(n/k), slot=((n%k)+k)%k;
+  return shuffle(BANK,rng("million-cycle-"+cycle)).slice(slot*per,slot*per+per);
+}
+
+/* ---------- storage (best effort) ---------- */
+const store={
+  get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},
+  purge(keep){try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i); if(k&&k.startsWith("fizzle:pool:")){const v=store.get(k); if(!v||v.day!==keep) localStorage.removeItem(k);}}}catch(e){}}
+};
+
+/* ---------- Scryfall ---------- */
+let lastCall=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+/* Requests start 100 ms apart (Scryfall's limit) but don't wait for each other to finish.
+   Answer checks and autocomplete pass urgent=true so background loading never delays them. */
+let nextSlot=0;
+async function sf(path,urgent=false,tries=0){
+  if(!urgent){ const now=Date.now(), at=Math.max(now,nextSlot); nextSlot=at+100; if(at>now) await sleep(at-now); }
+  const url=path.startsWith("http")?path:"https://api.scryfall.com"+path;
+  const r=await fetch(url,{headers:{Accept:"application/json"}});
+  if(r.status===404) return null;
+  if(r.status===429&&tries<3){ await sleep(800*(tries+1)); return sf(path,urgent,tries+1); }
+  if(!r.ok){ const e=new Error("Scryfall answered "+r.status); e.status=r.status; throw e; }
+  return r.json();
+}
+/* Every name a card answers to: the full name and each face of a double-faced, split or adventure card. */
+const faces=n=>[n,...n.split(/\s*\/\/?\s*/).filter(Boolean)];
+const norm=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9/ ]/g,"").replace(/\s+/g," ").trim();
+function colorOf(c){
+  const cols=c.colors||(c.card_faces&&c.card_faces[0].colors)||[];
+  return cols.length>1?"M":cols.length===1?cols[0]:"C";
+}
+const poolMem=new Map();
+const searchUrl=b=>"/cards/search?order=edhrec&unique=cards&q="+encodeURIComponent("("+b.q+")"+BASE);
+/* Image path on cards.scryfall.io (the image server has no request limit, unlike the API). */
+const imgKey=c=>{ const u=(c.image_uris||(c.card_faces&&c.card_faces[0].image_uris)||{}).normal||""; return u.startsWith(IMG_BASE)?u.slice(IMG_BASE.length):""; };
+const IMG_BASE="https://cards.scryfall.io/normal/";
+const toCard=c=>{ const o={n:c.name,id:c.id,c:colorOf(c),im:imgKey(c)}; if(!c.reprint&&c.released_at) o.d=c.released_at; return o; };
+/* EDHREC needs time to see new cards in decks, so a card first printed in the last four months is placed
+   as if its rank were 20% better (rank 1000 is treated as 800). Reprints of older cards aren't adjusted. */
+const NEW_MONTHS=4, NEW_BOOST=0.8;
+function monthsBefore(day,m){ const [y,mo,d]=day.split("-").map(Number); const dt=new Date(Date.UTC(y,mo-1-m,d)); return dt.toISOString().slice(0,10); }
+function weightNew(cards,day){
+  const cut=monthsBefore(day,NEW_MONTHS);
+  return cards.map((c,i)=>({c,w:(c.d&&c.d>=cut)?(i+1)*NEW_BOOST:i+1,i})).sort((a,b)=>a.w-b.w||a.i-b.i).map(x=>x.c);
+}
+/* Step 1: just the first page, which tells us whether the prompt is usable and how many pages it has. */
+/* Keyword prompts (kw:) only run if that keyword has been printed in the last five years, so nobody gets
+   asked about a mechanic that hasn't appeared since long ago. Checked against Scryfall, so it stays current. */
+const isKeywordPrompt=b=>/(^|\W)kw:/.test(b.q);
+const fiveYearsBefore=day=>{ const [y,m,d]=day.split("-"); return `${+y-5}-${m}-${d}`; };
+async function keywordRecent(b,day){
+  const r=await sf("/cards/search?unique=prints&q="+encodeURIComponent("("+b.q+")"+BASE+" date>="+fiveYearsBefore(day)));
+  return !!(r&&r.total_cards>0);
+}
+async function firstPage(b,day){
+  if(poolMem.has(b.id)) return {cached:poolMem.get(b.id)};
+  const c=store.get("fizzle:pool:"+b.id);
+  if(c&&c.day===day&&c.v===7){ poolMem.set(b.id,c); return {cached:c}; }
+  try{
+    if(isKeywordPrompt(b)&&!(await keywordRecent(b,day))) return {page:null};
+    return {page:await sf(searchUrl(b))};
+  }
+  catch(e){ if(e.status) return {page:null}; throw e; }     // a bad query just gets skipped
+}
+const restPages=f=>f.cached||!f.page?0:Math.max(0,Math.min(MAX_PAGES,Math.ceil(f.page.total_cards/175))-1);
+/* Step 2: every remaining page at once, then cache the pool for the rest of the day. */
+async function completePool(b,f,day,onPage){
+  if(f.cached) return f.cached;
+  let pool;
+  if(!f.page) pool={cards:[],total:0};
+  else{
+    const n=restPages(f);
+    const rest=await Promise.all(Array.from({length:n},(_,k)=>sf(searchUrl(b)+"&page="+(k+2)).then(r=>{ onPage&&onPage(); return r; })));
+    let cards=f.page.data.map(toCard); for(const r of rest) if(r) cards.push(...r.data.map(toCard));
+    cards=weightNew(cards,day);
+    pool={cards,total:f.page.total_cards,truncated:cards.length<f.page.total_cards,url:searchUrl(b)};
+  }
+  pool.day=day; pool.v=7; poolMem.set(b.id,pool); store.set("fizzle:pool:"+b.id,pool); return pool;
+}
+async function loadPool(b,day){ return completePool(b,await firstPage(b,day),day); }
+function indexPool(pool){
+  const m=new Map();
+  pool.cards.forEach((c,i)=>{ for(const k of faces(c.n)){const nk=norm(k); if(!m.has(nk)) m.set(nk,i);} });
+  return m;
+}
+function lev(a,b,max){
+  if(Math.abs(a.length-b.length)>max) return max+1;
+  let prev=Array.from({length:b.length+1},(_,j)=>j);
+  for(let i=1;i<=a.length;i++){
+    const cur=[i]; let best=i;
+    for(let j=1;j<=b.length;j++){ cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1)); if(cur[j]<best) best=cur[j]; }
+    if(best>max) return max+1; prev=cur;
+  }
+  return prev[b.length];
+}
+/* Autocorrect: the closest name in this prompt's pool, if it's off by a letter or two and not a tie. */
+function closeMatch(p,text){
+  const q=norm(text), max=q.length<5?0:q.length<9?1:2; if(!max) return undefined;
+  let best=max+1, hit, tie=false;
+  for(const [k,i] of p.map){ const d=lev(q,k,max); if(d<best){best=d;hit=i;tie=false;} else if(d===best&&i!==hit) tie=true; }
+  return best<=max&&!tie?hit:undefined;
+}
+/* Tier cut points by popularity rank. Every prompt has at most 25 Commons, 50 Uncommons and 55 Rares;
+   everything deeper is Mythic, and two of those are Chase cards.
+   Prompts with fewer than 300 answers follow a curve instead (top 6% Common, to 30% Uncommon, to 50% Rare,
+   with at least 2 Commons and 3 in each other tier), still within those caps, so small prompts play like big ones. */
+const CAP={common:25,uncommon:50,rare:55}, CURVE_BELOW=300;
+function tierCuts(total){
+  if(total>=CURVE_BELOW) return {c:CAP.common,u:CAP.common+CAP.uncommon,r:CAP.common+CAP.uncommon+CAP.rare};
+  let c=total<60?Math.max(2,Math.round(total*0.06)):Math.max(3,Math.ceil(total*0.06));
+  let u=Math.max(c+3,Math.round(total*0.30));
+  let r=Math.max(u+3,Math.round(total*0.50));
+  c=Math.min(c,CAP.common); u=c+Math.min(u-c,CAP.uncommon); r=u+Math.min(r-u,CAP.rare);
+  return {c,u,r};
+}
+function baseTier(i,total){
+  const {c,u,r}=tierCuts(total);
+  return i<c?"common":i<u?"uncommon":i<r?"rare":"mythic";
+}
+/* Two Chase cards per prompt, both from the deep side of the bulk bin. */
+function pickChases(pool,seed){
+  const r=rng(seed), len=pool.cards.length;
+  let lo=Math.floor(pool.total*0.55), hi=Math.floor(pool.total*0.85);
+  if(hi>len){ lo=Math.floor(len*0.8); hi=len; }
+  lo=Math.max(0,Math.min(lo,len-2)); hi=Math.max(hi,lo+2);
+  const a=lo+Math.floor(r()*(hi-lo)); let b=lo+Math.floor(r()*(hi-lo-1)); if(b>=a) b++;
+  return [a,b];
+}
+/* Cards banned in Commander always score Uncommon. */
+let cmdrBans=new Set();
+async function loadCommanderBans(day){
+  const ck="fizzle:cmdrbans", c=store.get(ck);
+  if(c&&c.day===day){ cmdrBans=new Set(c.names); return; }
+  const names=[]; let page=await sf("/cards/search?q="+encodeURIComponent("banned:commander"));
+  while(page){ for(const x of page.data) names.push(x.name); page=page.has_more?await sf(page.next_page):null; }
+  cmdrBans=new Set(names); store.set(ck,{day,names});
+}
+const isBanned=name=>cmdrBans.has(name);
+function makePrompt(base,pool,seed){
+  let chases=pickChases(pool,seed);
+  for(let tries=1;tries<20&&chases.some(i=>isBanned(pool.cards[i].n));tries++) chases=pickChases(pool,seed+"#"+tries);
+  return {...base,pool,map:indexPool(pool),chases};
+}
+const tierOf=(p,i)=>p.chases.includes(i)?"chase":isBanned(p.pool.cards[i].n)?"uncommon":baseTier(i,p.pool.total);
+const imgUrl=r=>r.im?IMG_BASE+r.im:"https://api.scryfall.com/cards/"+r.id+"?format=image&version=normal";
+/* If an image fails, try again a couple of times, then fall back to the API's image link. */
+function imgRetry(el){
+  const n=+(el.dataset.tries||0); if(n>=3) return; el.dataset.tries=n+1;
+  const api=el.dataset.api||el.src;
+  setTimeout(()=>{ el.src=n===0?api:api+(api.includes("?")?"&":"?")+"retry="+n; },700*(n+1));
+}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+/* Prompts about the words in a card's name ("a card with Goblin in its name") don't offer suggestions,
+   and only accept a fuzzy match that's a typo away from what was typed, so the game can't fill the name in. */
+const isNamePrompt=p=>/(^|\W)name:/.test(p.q);
+function typoClose(text,name){
+  const q=norm(text);
+  return faces(name).some(f=>{ const n=norm(f); return n===q||lev(q,n,2)<=2; });
+}
+
+/* ---------- sound (synthesized, no files) ---------- */
+const SFX={ctx:null,on:true};
+function audio(){
+  if(!SFX.on) return null;
+  if(!SFX.ctx){ const A=window.AudioContext||window.webkitAudioContext; if(!A) return null; try{SFX.ctx=new A();}catch(e){return null;} }
+  if(SFX.ctx.state==="suspended") SFX.ctx.resume();
+  return SFX.ctx;
+}
+function tone(f,at,dur,type="square",vol=.07,slide=0){
+  const c=audio(); if(!c) return;
+  const t=c.currentTime+at, o=c.createOscillator(), g=c.createGain();
+  o.type=type; o.frequency.setValueAtTime(f,t); if(slide) o.frequency.exponentialRampToValueAtTime(f*slide,t+dur);
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.008); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+dur+0.03);
+}
+const arp=(notes,step,dur,type,vol)=>notes.forEach((f,k)=>tone(f,k*step,dur,type,vol));
+const sfx={
+  click(){ tone(1400,0,.03,"square",.04); tone(700,0,.025,"triangle",.03); },
+  tick(){ tone(880,0,.06,"triangle",.05); },
+  go(){ tone(1320,0,.12,"triangle",.06); },
+  nodice(){ tone(190,0,.18,"sawtooth",.05,.6); tone(150,.07,.2,"square",.035,.7); },
+  common(){ arp([523,659],.07,.12,"triangle",.06); },
+  uncommon(){ arp([523,659,784],.07,.14,"square",.045); },
+  rare(){ arp([523,659,784,1047],.07,.16,"square",.05); tone(1047,.3,.3,"triangle",.05); },
+  mythic(){ arp([523,659,784,1047,1319],.06,.16,"square",.05); [1568,1760,1568,1760].forEach((f,k)=>tone(f,.34+k*.05,.07,"triangle",.04)); tone(784,.34,.5,"triangle",.04); },
+  chase(){
+    arp([392,523,659,784,1047,1319,1568,2093],.05,.15,"square",.05);
+    [523,659,784,1047].forEach(f=>tone(f,.42,.9,"triangle",.035));
+    for(let k=0;k<10;k++) tone(1800+Math.random()*1600,.45+k*.06,.06,"sine",.03);
+  },
+  miss(){ arp([392,330,262],.12,.2,"triangle",.06); },
+  zap(){ tone(1800,0,.08,"square",.07,.3); tone(90,0,.7,"sawtooth",.09,.35); for(let k=0;k<14;k++) tone(300+Math.random()*2400,.02+k*.03,.04,"square",.035); tone(55,.15,.9,"triangle",.08,.5); }
+};
+function setSound(on){
+  SFX.on=on; store.set("fizzle:sound",on);
+  const b=$("snd"); b.textContent="SOUND: "+(on?"ON":"OFF"); b.setAttribute("aria-pressed",String(on));
+}
+document.addEventListener("pointerdown",e=>{ if(e.target.closest("button,a.kofi,select")) sfx.click(); },true);
+
+/* ---------- state ---------- */
+/* today = the live daily; key = the day being played or viewed (today or an earlier day). */
+const S={today:dateKey(),key:"",day:0,mode:"daily",days:{},daily:[],dailyP:[],prompts:[],i:0,results:[],dailyResults:[],stack:[],phase:"intro",timerEnd:0,paused:0,ready:false,error:null,lives:LIVES,uQueue:[],uNext:null,runSeed:"",token:0,tutSeen:{}};
+S.key=S.today; S.day=dayNumber(S.key);
+const $=id=>document.getElementById(id);
+const panel=$("panel"), chip=$("chip");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const score=()=>S.zapped?0:S.results.reduce((a,r)=>a+TIERS[r.tier].pts,0);
+const sumRun=run=>run.zapped?0:run.results.reduce((a,r)=>a+TIERS[r.tier].pts,0);
+const newToken=()=>++S.token;                      // cancels countdowns and loads from a mode we left
+const prettyDate=key=>{ const [y,m,d]=key.split("-").map(Number); return new Date(Date.UTC(y,m-1,d)).toLocaleDateString("en-US",{timeZone:"UTC",month:"short",day:"numeric",year:"numeric"}); };
+const promptCount=()=>S.mode==="tutorial"?TUTORIAL.length:7;
+function promptLabel(i){
+  if(S.mode==="unlimited") return `UNLIMITED · PROMPT ${i+1}`;
+  if(S.mode==="tutorial") return `TUTORIAL · PROMPT ${i+1} OF ${TUTORIAL.length}`;
+  return `DAY ${S.day} · PROMPT ${i+1} OF 7`;
+}
+
+function hud(){
+  $("hStack").textContent=S.stack.length;
+  $("hScore").textContent=score();
+  const pips=$("pips"); pips.innerHTML="";
+  if(S.mode!=="unlimited"){
+    const n=promptCount();
+    for(let k=0;k<n;k++){ const d=document.createElement("i"); d.className="pip"+(S.results[k]?" t-"+S.results[k].tier:(k===S.i&&!["intro","done","calendar"].includes(S.phase)?" on":"")); pips.appendChild(d); }
+    $("hProg").textContent=S.phase==="done"?(S.mode==="tutorial"?"TUTORIAL COMPLETE":"FIZZLE COMPLETE"):S.phase==="calendar"?"PREVIOUS CHALLENGES":(S.mode==="tutorial"?"TUTORIAL · ":"")+"PROMPT "+(Math.min(S.i,n-1)+1)+" OF "+n;
+  }else{
+    for(let k=0;k<LIVES;k++){ const d=document.createElement("i"); d.className="heart"+(k<S.lives?"":" lost"); d.setAttribute("aria-label",k<S.lives?"life":"lost life"); pips.appendChild(d); }
+    $("hProg").textContent=S.phase==="done"?"RUN OVER":"UNLIMITED · PROMPT "+(S.i+1);
+  }
+}
+
+/* ---------- days ---------- */
+const runOf=key=>store.get("fizzle:run:"+key);
+const runDone=run=>!!(run&&run.results&&run.results.length===7&&run.results.every(r=>r.pid&&BANK.some(b=>b.id===r.pid)));
+/* Works out a day's seven prompts (from page one of each candidate), then finishes loading them in the background. */
+/* Difficulty by how many cards answer the prompt. A daily has 3 easy, 3 medium and 1 hard prompt, in a shuffled order,
+   and Unlimited deals prompts in the same 3-3-1 mix, every seven prompts, in a shuffled order. */
+const DIFF={easy:300,medium:80};                   // 300+ answers easy, 80-299 medium, 25-79 hard
+const diffOf=n=>n>=DIFF.easy?"easy":n>=DIFF.medium?"medium":"hard";
+const DAILY_MIX={easy:3,medium:3,hard:1};
+const MIX_SLOTS=Object.entries(DAILY_MIX).flatMap(([d,n])=>Array(n).fill(d));
+const totalOfPage=f=>f.cached?f.cached.total:(f.page?f.page.total_cards:0);
+async function prepareDay(key,onFrac){
+  if(S.days[key]) return S.days[key];
+  const run=runOf(key), done7=runDone(run);
+  let firstDone=0, firstWant=7, restDone=0, restTotal=1;
+  const tick=()=>onFrac&&onFrac(0.3*Math.min(1,firstDone/firstWant)+0.7*restDone/restTotal);
+  const totalOf=f=>f.cached?f.cached.total:(f.page?f.page.total_cards:0);
+  let chosen=[];
+  const plan=store.get("fizzle:plan:"+key), planOk=Array.isArray(plan)&&plan.length===7&&plan.every(id=>BANK.some(b=>b.id===id));
+  if(done7||planOk){
+    /* A finished or started day is rebuilt from the exact prompts it was dealt, in the same order. */
+    const picks=(done7?run.results.map(r=>r.pid):plan).map(id=>BANK.find(b=>b.id===id));
+    const firsts=await Promise.all(picks.map(b=>firstPage(b,S.today).then(f=>{ firstDone++; tick(); return f; })));
+    chosen=picks.map((b,k)=>({b,f:firsts[k]}));
+  } else {
+    /* Work through the day's shuffled bank in batches until each difficulty quota is filled. */
+    const order=shuffle(BANK,rng("fizzle-day-"+key)), need={...DAILY_MIX}, got={easy:[],medium:[],hard:[]}, spare=[];
+    firstWant=12;
+    for(let at=0;at<Math.min(order.length,60)&&(need.easy||need.medium||need.hard);at+=12){
+      const batch=order.slice(at,at+12);
+      const firsts=await Promise.all(batch.map(b=>firstPage(b,S.today).then(f=>{ firstDone++; tick(); return f; })));
+      batch.forEach((b,k)=>{ const n=totalOf(firsts[k]); if(n<MIN_POOL) return; const d=diffOf(n); if(need[d]>0){ need[d]--; got[d].push({b,f:firsts[k]}); } else spare.push({b,f:firsts[k]}); });
+      firstWant=firstDone+12;
+    }
+    chosen=[...got.easy,...got.medium,...got.hard];
+    while(chosen.length<7&&spare.length) chosen.push(spare.shift());     // a quota couldn't be met in time: fill from any difficulty
+    chosen=shuffle(chosen,rng("fizzle-order-"+key));
+    if(chosen.length===7) store.set("fizzle:plan:"+key,chosen.map(c=>c.b.id));
+  }
+  if(chosen.length<7) throw new Error("not enough prompts loaded");
+  restTotal=Math.max(1,chosen.reduce((a,{f})=>a+restPages(f),0));
+  if(chosen.every(({f})=>!restPages(f))) restDone=restTotal;
+  tick();
+  const D={key,daily:[]};
+  D.dailyP=chosen.map(({b,f})=>completePool(b,f,S.today,()=>{ restDone++; tick(); })
+    .then(async pool=>{ await S.bansP; return makePrompt(b,pool,"chase-"+key+"-"+b.id); }));
+  D.dailyP.forEach((pr,k)=>pr.then(p=>{ D.daily[k]=p; }).catch(()=>{}));
+  S.days[key]=D; return D;
+}
+function selectDay(key){
+  S.zapped=!!(runOf(key)||{}).zapped;
+  const D=S.days[key]; S.key=key; S.day=dayNumber(key);
+  S.daily=D?D.daily:[]; S.dailyP=D?D.dailyP:[];
+  const run=runOf(key); S.dailyResults=runDone(run)?run.results:[];
+  S.partial=(!runDone(run)&&run&&Array.isArray(run.results))?run.results.filter(Boolean):[];
+}
+/* Pick a daily back up where it was left: earlier answers and their cards stay, play resumes at the next prompt. */
+function resumeDaily(){
+  S.mode="daily"; S.zapped=false; S.results=S.partial.slice(); cam=0; rebuildStack();
+  goDaily(S.results.length);
+}
+/* Show a finished day's end screen, or start an unfinished day's Fizzle. */
+async function openDay(key){
+  const tok=newToken(); S.mode="daily"; S.phase="countdown"; S.results=[]; S.stack=[]; cam=0; S.i=0; hud();
+  panel.innerHTML=`<p class="eyebrow">DAY ${dayNumber(key)} · ${esc(prettyDate(key))}</p><h2>Shuffling…</h2><div class="loadrow"><span class="hint">LOADING CARD DATA</span><div class="load"><i id="dayBar"></i></div><span class="hint" id="dayPct">0%</span></div>`;
+  const prog=f=>{ const b=$("dayBar"), p=$("dayPct"); if(b) b.style.width=Math.round(f*100)+"%"; if(p) p.textContent=Math.round(f*100)+"%"; };
+  try{
+    await prepareDay(key,prog); if(tok!==S.token) return;
+    selectDay(key);
+    if(S.dailyResults.length===7){
+      S.daily=await Promise.all(S.dailyP); if(tok!==S.token) return;
+      S.prompts=S.daily; S.results=S.dailyResults.slice(); S.i=7; rebuildStack(); done();
+    } else if(S.partial&&S.partial.length) resumeDaily();
+    else goDaily(0);
+  }catch(e){
+    if(tok!==S.token) return;
+    panel.innerHTML=`<p class="eyebrow">DAY ${dayNumber(key)}</p><h2>Couldn't reach Scryfall</h2><p class="err">Check your connection and try again.</p><div class="row"><button id="retry">TRY AGAIN</button><button class="ghost" id="cal">BACK TO CALENDAR</button></div>`;
+    $("retry").onclick=()=>openDay(key); $("cal").onclick=calendar;
+  }
+}
+
+/* ---------- intro ---------- */
+function intro(){
+  newToken();
+  if(S.days[S.today]||S.key!==S.today) selectDay(S.today);
+  S.phase="intro"; S.mode="daily"; S.results=[]; S.stack=[]; S.i=0; hud(); chip.hidden=true;
+  panel.innerHTML=`
+    <p class="eyebrow">DAILY FIZZLE · DAY ${dayNumber(S.today)} · ${esc(prettyDate(S.today))}</p>
+    <h1>FIZZLE</h1>
+    <p>Seven prompts. ${SECONDS} seconds each. Name a real Magic card that fits. The fewer people who'd think of your card, the more points it's worth and the higher your stack climbs.</p>
+    <div class="tiers">
+      ${["common","uncommon","rare","mythic","chase"].map(t=>`<div class="tier c-${t}">${TIERS[t].label.toUpperCase()}<b>${TIERS[t].pts}</b></div>`).join("")}
+    </div>
+    <p class="muted" style="font-size:19px">Rarity comes from each card's EDHREC popularity rank on Scryfall. Every prompt hides two Chase cards in the deep side of the bulk bin. A wrong card won't end the prompt, so keep guessing until the clock runs out.</p>
+    <div class="loadrow"><span class="hint" id="loadLbl">LOADING CARD DATA</span><div class="load" role="progressbar" aria-label="Card data"><i id="loadBar"></i></div><span class="hint" id="loadPct">0%</span></div>
+    <p class="hint" id="loadMsg">SHUFFLING THE LIBRARY…</p>
+    <div class="row"><button id="play" disabled>PLAY TODAY'S FIZZLE</button><button class="ghost" id="cal">PREVIOUS CHALLENGES</button><button class="ghost" id="unl">UNLIMITED</button></div>`;
+  $("play").onclick=()=>{ if(S.dailyResults.length===7){ openDay(S.today); return; } if(S.partial&&S.partial.length){ resumeDaily(); return; } S.results=[]; S.stack=[]; S.zapped=false; goDaily(0); };
+  $("unl").onclick=startUnlimited;
+  $("cal").onclick=calendar;
+  setLoad(S.loadFrac||0); if(S.ready) readyUI(); if(S.error) errorUI();
+}
+function readyUI(){
+  const b=$("play"); if(!b) return; b.disabled=false;
+  if(S.days[S.today]&&S.key===S.today) selectDay(S.today);
+  if(S.partial&&S.partial.length){ b.textContent=`CONTINUE TODAY'S FIZZLE (${S.partial.length} OF 7)`; $("loadMsg").textContent="PICK UP RIGHT WHERE YOU LEFT OFF"; }
+  else $("loadMsg").textContent="READY · NEW PROMPTS AT MIDNIGHT EASTERN";
+}
+function errorUI(){ const m=$("loadMsg"); if(m){ m.className="err"; m.textContent=S.error; } }
+
+function setLoad(frac){
+  S.loadFrac=Math.min(1,frac);
+  const bar=$("loadBar"), pct=$("loadPct"), lbl=$("loadLbl");
+  if(bar) bar.style.width=Math.round(S.loadFrac*100)+"%";
+  if(pct) pct.textContent=Math.round(S.loadFrac*100)+"%";
+  if(lbl) lbl.textContent=S.loadFrac>=1?"CARD DATA LOADED":"LOADING CARD DATA";
+}
+async function boot(){
+  store.purge(S.today);
+  S.bansP=loadCommanderBans(S.today).catch(()=>{});
+  try{
+    const D=await prepareDay(S.today,setLoad);
+    if(S.phase==="intro"&&S.mode==="daily"&&S.key===S.today){
+      selectDay(S.today);
+      if(S.dailyResults.length===7){
+        S.daily=await Promise.all(D.dailyP); S.prompts=S.daily; S.ready=true; setLoad(1);
+        if(S.phase==="intro"&&S.mode==="daily"){ S.results=S.dailyResults.slice(); S.i=7; rebuildStack(); done(); }
+        return;
+      }
+    }
+    await D.dailyP[0]; S.ready=true; readyUI();
+    Promise.all(D.dailyP).then(()=>setLoad(1)).catch(()=>{});
+  }catch(e){
+    S.error="Couldn't load cards from Scryfall ("+e.message+"). Check your connection and reload.";
+    errorUI();
+  }
+}
+/* Daily prompts may still be loading in the background; wait for the one we need. */
+async function goDaily(i){
+  const tok=S.token;
+  if(!S.daily[i]){
+    S.phase="countdown"; S.i=i; hud();
+    panel.innerHTML=`<p class="eyebrow">${promptLabel(i)}</p><h2>Shuffling…</h2><p class="hint">LOADING CARD DATA</p>`;
+    try{ S.daily[i]=await S.dailyP[i]; }
+    catch(e){ if(tok!==S.token) return; panel.innerHTML=`<p class="eyebrow">${promptLabel(i)}</p><h2>Couldn't reach Scryfall</h2><p class="err">Check your connection and try again.</p><div class="row"><button id="retry">TRY AGAIN</button></div>`; $("retry").onclick=()=>location.reload(); return; }
+    if(tok!==S.token) return;
+  }
+  S.prompts=S.daily; startPrompt(i);
+}
+
+/* ---------- previous challenges ---------- */
+function calendar(){
+  newToken();
+  if(S.days[S.today]) selectDay(S.today);
+  S.mode="daily"; S.phase="calendar"; S.results=[]; S.stack=[]; cam=0; S.i=0; hud(); chip.hidden=true;
+  const [ty,tm]=S.today.split("-").map(Number), start=new Date(LAUNCH);
+  const months=[]; let y=start.getUTCFullYear(), m=start.getUTCMonth()+1;
+  while(y<ty||(y===ty&&m<=tm)){ months.push([y,m]); m++; if(m>12){m=1;y++;} }
+  const lastDay=dayNumber(S.today);
+  const cell=(y,m,d)=>{
+    const key=`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`, n=dayNumber(key);
+    if(n<1||n>lastDay) return `<div class="cal-cell off"><span class="cal-date">${d}</span></div>`;
+    const run=runOf(key), fin=runDone(run), onTime=fin&&run.finishedOn===key, today=key===S.today;
+    const state=fin?(onTime?"Finished on the day":"Finished later"):"Not played";
+    return `<button type="button" class="cal-cell${fin?" done":""}${onTime?" ontime":""}${today?" today":""}" data-key="${key}" aria-label="Day ${n}, ${prettyDate(key)}, ${state}${fin?", "+sumRun(run)+" points":""}">
+      <span class="cal-date">${d}</span><span class="cal-day">DAY ${n}</span>
+      <span class="cal-score num">${fin?sumRun(run):today?"TODAY":"PLAY"}</span></button>`;
+  };
+  const monthHtml=([y,m])=>{
+    const first=new Date(Date.UTC(y,m-1,1)).getUTCDay(), days=new Date(Date.UTC(y,m,0)).getUTCDate();
+    const name=new Date(Date.UTC(y,m-1,1)).toLocaleDateString("en-US",{timeZone:"UTC",month:"long",year:"numeric"});
+    let cells=""; for(let k=0;k<first;k++) cells+=`<div class="cal-cell blank"></div>`;
+    for(let d=1;d<=days;d++) cells+=cell(y,m,d);
+    return `<div class="cal-month"><h3>${name}</h3><div class="cal-grid">${["S","M","T","W","T","F","S"].map(w=>`<div class="cal-w">${w}</div>`).join("")}${cells}</div></div>`;
+  };
+  panel.innerHTML=`
+    <p class="eyebrow">PREVIOUS CHALLENGES</p>
+    <h2>Every daily Fizzle</h2>
+    <p class="muted" style="font-size:19px">Pick a day to play its seven prompts, or to see your answers if you've finished it. Green days were finished on the day itself.</p>
+    <div class="cal-legend"><span><i class="sw ontime"></i>Finished on the day</span><span><i class="sw done"></i>Finished later</span><span><i class="sw"></i>Not played yet</span></div>
+    ${months.reverse().map(monthHtml).join("")}
+    <div class="row"><button class="ghost" id="back">BACK</button></div>`;
+  panel.querySelectorAll(".cal-cell[data-key]").forEach(b=>b.onclick=()=>openDay(b.dataset.key));
+  $("back").onclick=backToDaily;
+}
+
+/* ---------- unlimited ---------- */
+/* Unlimited keeps 10 prompts loading ahead of you so it never stalls. Candidates are checked 12 at a time in
+   parallel and sorted into easy / medium / hard piles; prompts are dealt in rounds of seven (3 easy, 3 medium,
+   1 hard, shuffled), each one's cards loading in the background while you play the earlier ones. */
+const U_AHEAD=10;
+function resetUnlimited(){ S.u={ready:[],piles:{easy:[],medium:[],hard:[]},filling:false,fails:0}; S.uQueue=shuffle(BANK,Math.random); S.uSlots=[]; }
+async function uScan(){
+  if(!S.uQueue.length) S.uQueue=shuffle(BANK,Math.random);
+  const batch=S.uQueue.splice(0,12);
+  let ok=0;
+  const fs=await Promise.all(batch.map(b=>firstPage(b,S.today).then(f=>{ ok++; return f; }).catch(()=>({page:null}))));
+  batch.forEach((b,k)=>{ const n=totalOfPage(fs[k]); if(n>=MIN_POOL) S.u.piles[diffOf(n)].push({b,f:fs[k]}); });
+  S.u.fails=ok?0:S.u.fails+1;
+  if(!ok) await sleep(1000);                        // offline: wait a moment before trying again
+}
+async function uFill(tok){
+  if(S.u.filling) return; S.u.filling=true;
+  try{
+    while(tok===S.token&&S.u.ready.length<U_AHEAD&&S.u.fails<5){
+      if(!S.uSlots.length) S.uSlots=shuffle(MIX_SLOTS,Math.random);
+      const want=S.uSlots[0], piles=S.u.piles;
+      for(let tries=0;!piles[want].length&&tries<4&&tok===S.token;tries++) await uScan();
+      if(tok!==S.token) return;
+      const d=piles[want].length?want:["easy","medium","hard"].find(x=>piles[x].length);   // rare fallback: any difficulty
+      if(!d){ await uScan(); continue; }
+      S.uSlots.shift();
+      const {b,f}=piles[d].shift();
+      const pr=completePool(b,f,S.today).then(async pool=>{ await S.bansP; return makePrompt(b,pool,"u-"+S.runSeed+"-"+b.id); });
+      pr.catch(()=>{});
+      S.u.ready.push(pr);
+    }
+  } finally { S.u.filling=false; }
+}
+async function nextUnlimitedPrompt(){
+  const tok=S.token; uFill(tok);
+  for(let waited=0;!S.u.ready.length;waited+=100){
+    if(tok!==S.token||waited>30000||S.u.fails>=5) throw new Error("no prompts loaded");
+    await sleep(100);
+  }
+  const pr=S.u.ready.shift(); uFill(tok);
+  return pr;
+}
+function startUnlimited(){
+  newToken();
+  S.mode="unlimited"; S.zapped=false; S.results=[]; S.prompts=[]; S.stack=[]; S.lives=LIVES; S.i=0; cam=0;
+  S.runSeed=String(Math.random()); resetUnlimited(); S.uNext=nextUnlimitedPrompt();
+  playUnlimited();
+}
+async function playUnlimited(){
+  const tok=S.token;
+  S.phase="countdown"; hud();
+  panel.innerHTML=`<p class="eyebrow">UNLIMITED · PROMPT ${S.i+1}</p><h2>Shuffling…</h2><p class="hint">FINDING YOUR NEXT PROMPT</p>`;
+  try{
+    const p=await S.uNext; if(tok!==S.token) return;
+    S.prompts[S.i]=p; S.uNext=nextUnlimitedPrompt();
+    startPrompt(S.i);
+  }catch(e){
+    if(tok!==S.token) return;
+    panel.innerHTML=`<p class="eyebrow">UNLIMITED</p><h2>Couldn't reach Scryfall</h2><p class="err">Check your connection and try again.</p><div class="row"><button id="retry">TRY AGAIN</button><button class="ghost" id="home">BACK</button></div>`;
+    $("retry").onclick=()=>{ S.u.fails=0; S.uNext=nextUnlimitedPrompt(); playUnlimited(); };
+    $("home").onclick=backToDaily;
+  }
+}
+/* Testing only: forget this day's saved result and play it again as a brand-new test player,
+   so each replay adds its own point to the leaderboard curve. Earlier test scores stay in the database. */
+function replayDaily(){
+  try{ localStorage.removeItem("fizzle:run:"+S.key); localStorage.removeItem("fizzle:posted:"+S.key); S.partial=[]; localStorage.removeItem("fizzle:player"); }catch(e){}
+  newToken(); clearInterval(S.lbT);
+  S.dailyResults=[]; S.zapped=false; S.mode="daily"; S.results=[]; S.stack=[]; cam=0; S.i=0;
+  eggSeen.clear(); goDaily(0);
+}
+/* Back to today: its end screen if finished, otherwise the start screen. */
+function backToDaily(){
+  newToken();
+  if(S.days[S.today]) selectDay(S.today);
+  S.mode="daily"; cam=0;
+  if(S.dailyResults.length===7&&S.daily.length===7&&S.daily.every(Boolean)){ S.prompts=S.daily; S.results=S.dailyResults.slice(); S.i=7; rebuildStack(); done(); }
+  else if(S.dailyResults.length===7) openDay(S.today);
+  else intro();
+}
+
+/* ---------- tutorial ---------- */
+/* Tutorial prompts: a friendly counterspell prompt first, then two from the main bank. */
+const TUTORIAL=[{id:"t-counter",text:"Name a counterspell",q:'(t:instant or t:sorcery) o:"counter target"'},"ct-dino","equip"];
+async function startTutorial(){
+  closeInfo(); const tok=newToken();
+  S.mode="tutorial"; S.zapped=false; S.results=[]; S.prompts=[]; S.stack=[]; S.i=0; cam=0; S.tutSeen={}; S.phase="countdown"; hud(); chip.hidden=true;
+  panel.innerHTML=`<p class="eyebrow">TUTORIAL</p><h2>Shuffling…</h2><p class="hint">LOADING THE PRACTICE PROMPTS</p>`;
+  try{
+    S.prompts=await Promise.all(TUTORIAL.map(t=>typeof t==="string"?BANK.find(b=>b.id===t):t).map(async b=>{ const pool=await loadPool(b,S.today); await S.bansP; return makePrompt(b,pool,"tutorial-"+b.id); }));
+    if(tok!==S.token) return;
+    startPrompt(0);
+  }catch(e){
+    if(tok!==S.token) return;
+    panel.innerHTML=`<p class="eyebrow">TUTORIAL</p><h2>Couldn't reach Scryfall</h2><p class="err">Check your connection and try again.</p><div class="row"><button id="retry">TRY AGAIN</button><button class="ghost" id="home">BACK</button></div>`;
+    $("retry").onclick=startTutorial; $("home").onclick=endTutorial;
+  }
+}
+function endTutorial(){ coachHide(); backToDaily(); }
+/* The side prompts, keyed by moment in the tutorial. Each step: target selector, text, button label. */
+const TUT_STEPS={
+  answer0:[
+    {t:".hud .stat",    x:"Welcome to Fizzle! Every card you name drops cards onto your stack. Your stack is always as tall as your score."},
+    {t:"#panel h2",     x:"This is the prompt. Name any real Magic card that fits it. A daily Fizzle has seven prompts; the tutorial has three."},
+    {t:"#timer",        x:`In a real game you get ${SECONDS} seconds for each prompt. The clock is switched off for the tutorial.`},
+    {t:"#ans",          x:"Type a card name and press Enter. Suggestions pop up as you type; use the arrow keys or Tab to pick one. Any counterspell works here.", b:"GOT IT"}
+  ],
+  nodice:[{t:"#ans",x:"No dice! That card doesn't fit the prompt, so the box shakes and clears. Wrong guesses never end a prompt. Keep guessing until a card fits or the clock runs out.",b:"GOT IT"}],
+  reveal0:[
+    {t:".big",          x:"Your tier depends on how many decks play the card on EDHREC. The most-played handful are Common, then Uncommon, Rare and Mythic as you dig deeper."},
+    {t:"#hStack",       x:()=>`That answer was worth ${TIERS[S.results[0].tier].pts} points, so ${TIERS[S.results[0].tier].pts} cards just landed on your stack. Rarer answers make it climb faster.`},
+    {t:"#next",         x:"Press Next prompt when you're ready.", b:"GOT IT"}
+  ],
+  answer1:[
+    {t:"#panel h2",     x:"Every prompt also hides two Chase cards deep in the bulk bin. Find one and it's worth 100 points."},
+    {t:"#ans",          x:"Try reaching for something obscure this time.", b:"GOT IT"}
+  ],
+  reveal1:[{t:".big",   x:"Common is 10 points, Uncommon 30, Rare 60, Mythic 85 and Chase 100.", b:"GOT IT"}],
+  answer2:[{t:"#ans",   x:"Last one. Double-faced cards count by either face's name, and small typos are fixed for you.", b:"GOT IT"}],
+  reveal2:[{t:"#next",  x:"That's every prompt. Press See your stack to open the end screen.", b:"GOT IT"}],
+  done:[
+    {t:".list",         x:"The end screen lists each answer and its points."},
+    {t:".browser",      x:"Every card that fit each prompt is listed here with its tier, Chase cards at the bottom. Search it to see what you missed."},
+    {t:"#tutDone",      x:"In the daily game you can also copy your result, see how you did against other players, and replay earlier days from Previous challenges. You're ready!", b:"FINISH", end:true}
+  ]
+};
+let coachSteps=[], coachI=0, coachEl=null;
+function tutorialMoment(name){
+  if(S.mode!=="tutorial"||S.tutSeen[name]) return;
+  S.tutSeen[name]=true; coachSteps=TUT_STEPS[name]||[]; coachI=0; coachShow();
+}
+function coachShow(){
+  const st=coachSteps[coachI]; if(!st){ coachHide(); return; }
+  const box=$("coach");
+  $("coachStep").textContent=`TUTORIAL · ${coachI+1} OF ${coachSteps.length}`;
+  $("coachText").textContent=typeof st.x==="function"?st.x():st.x;
+  $("coachNext").textContent=st.b||"NEXT";
+  if(coachEl) coachEl.classList.remove("coach-hl");
+  coachEl=document.querySelector(st.t); if(coachEl) coachEl.classList.add("coach-hl");
+  box.hidden=false; coachPlace(); $("coachNext").focus({preventScroll:true});
+}
+function coachPlace(){
+  const box=$("coach"); if(box.hidden) return;
+  box.classList.remove("side"); box.style.left=box.style.top="";
+  const pr=panel.getBoundingClientRect(), w=260;
+  const room=innerWidth-pr.right>=w+24?"right":pr.left>=w+24?"left":null;
+  if(!room) return;                                    // narrow screens: it sits at the bottom
+  box.classList.add("side");
+  const tr=coachEl?coachEl.getBoundingClientRect():pr, h=box.offsetHeight;
+  box.style.left=(room==="right"?pr.right+18:pr.left-18-w)+"px";
+  box.style.top=Math.max(70,Math.min(innerHeight-h-16,tr.top+tr.height/2-h/2))+"px";
+}
+function coachHide(){ $("coach").hidden=true; if(coachEl) coachEl.classList.remove("coach-hl"); coachEl=null; coachSteps=[]; }
+function coachNext(){
+  const st=coachSteps[coachI];
+  if(st&&st.end){ endTutorial(); return; }
+  coachI++; if(coachI<coachSteps.length){ coachShow(); return; }
+  coachHide(); const inp=$("ans"); if(inp&&S.phase==="answer") inp.focus(); else if($("next")) $("next").focus();
+}
+
+/* ---------- a prompt ---------- */
+function startPrompt(i){
+  S.i=i; S.phase="countdown"; hud();
+  const tok=S.token, p=S.prompts[i], label=promptLabel(i);
+  panel.innerHTML=`<p class="eyebrow">${label}</p><h2>${esc(p.text)}</h2><p class="hint">▲ RARER CARDS STACK HIGHER ▲</p>`;
+  chip.hidden=false; let n=3;
+  const tick=()=>{ if(tok!==S.token){ chip.hidden=true; return; } chip.innerHTML=`shuffling · the clock starts in <b>${n}</b>`; if(n--===0){ chip.hidden=true; sfx.go(); answer(p,label); } else { sfx.tick(); setTimeout(tick,800); } };
+  tick();
+}
+
+let acTimer=0, acSel=-1, acItems=[];
+function answer(p,label){
+  S.phase="answer";
+  panel.innerHTML=`
+    <p class="eyebrow">${label}</p><h2>${esc(p.text)}</h2>
+    <form id="f" autocomplete="off">
+      <div class="field">
+        <label for="ans" class="hint" style="display:block;margin-bottom:6px">CARD NAME</label>
+        <input id="ans" placeholder="${isNamePrompt(p)?"Type the full card name (no suggestions here)…":"Type a card name…"}" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="ac" aria-autocomplete="list">
+        <ul class="ac" id="ac" role="listbox" hidden></ul>
+      </div>
+    </form>
+    <div class="timer" id="timer"><i id="tbar"></i></div>
+    <div class="row"><button form="f" type="submit" id="go">SUBMIT</button><span class="muted" id="msg"></span></div>
+    <div class="nodice" id="nodice" aria-hidden="true">NO DICE</div>`;
+  const inp=$("ans"); inp.focus();
+  S.timerEnd=performance.now()+SECONDS*1000; S.paused=0;
+  tutorialMoment("answer"+S.i);
+  inp.addEventListener("input",()=>{ clearTimeout(acTimer); const v=inp.value.trim(); if(v.length<2||isNamePrompt(p)){hideAc();return;} acTimer=setTimeout(()=>autocomplete(v),180); });
+  inp.addEventListener("keydown",e=>{
+    if(!acItems.length) return;
+    if(e.key==="ArrowDown"){e.preventDefault();acSel=(acSel+1)%acItems.length;drawAc();}
+    else if(e.key==="ArrowUp"){e.preventDefault();acSel=(acSel-1+acItems.length)%acItems.length;drawAc();}
+    else if(e.key==="Tab"){e.preventDefault();inp.value=acItems[Math.max(0,acSel)];hideAc();}
+    else if(e.key==="Escape"){hideAc();}
+  });
+  $("f").addEventListener("submit",e=>{ e.preventDefault(); if(acSel>=0&&acItems[acSel]) inp.value=acItems[acSel]; hideAc(); const v=inp.value.trim(); if(v) submit(p,v); });
+}
+async function autocomplete(v){
+  try{ const r=await sf("/cards/autocomplete?q="+encodeURIComponent(v),true); const i=$("ans"); if(S.phase!=="answer"||!i||i.value.trim()!==v) return; acItems=(r&&r.data||[]).slice(0,6); acSel=-1; drawAc(); }catch(e){}
+}
+function drawAc(){
+  const ul=$("ac"); if(!ul) return;
+  if(!acItems.length){hideAc();return;}
+  ul.innerHTML=acItems.map((n,k)=>`<li role="option" id="ac${k}" aria-selected="${k===acSel}">${esc(n)}</li>`).join("");
+  ul.hidden=false; $("ans").setAttribute("aria-expanded","true");
+  [...ul.children].forEach((li,k)=>li.onmousedown=e=>{e.preventDefault();$("ans").value=acItems[k];hideAc();$("f").requestSubmit();});
+}
+function hideAc(){ acItems=[];acSel=-1; const ul=$("ac"); if(ul){ul.hidden=true;ul.innerHTML="";} const i=$("ans"); if(i) i.setAttribute("aria-expanded","false"); }
+
+async function submit(p,text){
+  if(S.phase!=="answer") return;
+  const tok=S.token;
+  S.phase="checking"; S.paused=performance.now();
+  $("go").disabled=true; $("msg").textContent="Checking the library…";
+  try{
+    let idx=p.map.get(norm(text)), deep=null;
+    if(idx===undefined) idx=closeMatch(p,text);
+    if(idx===undefined){
+      let card=await sf("/cards/named?fuzzy="+encodeURIComponent(text),true);
+      if(card&&isNamePrompt(p)&&!typoClose(text,card.name)) card=null;
+      if(card){
+        idx=p.map.get(norm(card.name));
+        if(idx===undefined&&p.pool.truncated){
+          const chk=await sf("/cards/search?q="+encodeURIComponent("("+p.q+")"+BASE+' !"'+card.name+'"'),true);
+          if(chk&&chk.total_cards>0) deep={n:card.name,id:card.id,c:colorOf(card),im:imgKey(card)};
+        }
+      }
+    }
+    if(tok!==S.token) return;
+    if(idx!==undefined){ const c=p.pool.cards[idx]; finish(p,{name:c.n,id:c.id,im:c.im,c:c.c,idx,tier:tierOf(p,idx)}); }
+    else if(deep) finish(p,{name:deep.n,id:deep.id,im:deep.im,c:deep.c,idx:-1,tier:isBanned(deep.n)?"uncommon":"mythic"});
+    else noDice();
+  }catch(e){
+    if(tok!==S.token) return;
+    resume(); $("msg").innerHTML=`<span class="err">Couldn't reach Scryfall. Try again.</span>`;
+  }
+}
+function resume(){
+  if(S.phase!=="checking") return;
+  S.phase="answer"; S.timerEnd+=performance.now()-S.paused; S.paused=0;
+  const g=$("go"); if(g) g.disabled=false; const m=$("msg"); if(m) m.textContent="";
+}
+function noDice(){
+  resume();
+  const inp=$("ans"); inp.value=""; inp.focus();
+  panel.classList.remove("shake"); void panel.offsetWidth; panel.classList.add("shake");
+  const nd=$("nodice"); nd.classList.remove("show"); void nd.offsetWidth; nd.classList.add("show");
+  sfx.nodice();
+  tutorialMoment("nodice");
+  try{ navigator.vibrate&&navigator.vibrate([60,40,60]); }catch(e){}
+}
+function timeout(p){ if(S.phase!=="answer") return; finish(p,{name:null,id:null,idx:-1,tier:"miss"}); }
+
+function finish(p,r){
+  sfx[r.tier]();
+  S.phase="reveal"; r.prompt=p.text; r.pid=p.id; r.quip=pick(QUIPS[r.tier]);
+  S.results[S.i]=r; addCards(r);
+  if(S.mode==="daily"){
+    S.dailyResults=S.results.slice();
+    const rec={results:S.results}; if(S.results.filter(Boolean).length===7) rec.finishedOn=dateKey();
+    if(S.results.filter(Boolean).length===7&&S.results.every(x=>x&&x.tier==="chase")){ rec.zapped=true; S.perfectPending=true; }
+    store.set("fizzle:run:"+S.key,rec);
+  }
+  else if(S.mode==="unlimited"&&r.tier==="miss") S.lives--;
+  hud();
+  const t=TIERS[r.tier];
+  const last=S.mode==="unlimited"?S.lives<=0:S.i===promptCount()-1;
+  const img=r.id?`<img src="${imgUrl(r)}" data-api="https://api.scryfall.com/cards/${esc(r.id)}?format=image&amp;version=normal" alt="${esc(r.name)}" onerror="imgRetry(this)">`:`<img alt="" style="opacity:.25">`;
+  const nextLabel=last?"SEE YOUR STACK":"NEXT PROMPT";
+  panel.innerHTML=`
+    <p class="eyebrow">${promptLabel(S.i)}</p><h2>${esc(p.text)}</h2>
+    <div class="reveal">${img}<div>
+      <div class="big"><span class="lbl c-${r.tier}">${t.label.toUpperCase()}</span>${r.tier==="miss"?"":`<span class="num"><span class="c-${r.tier}">+${t.pts}</span><small>PTS</small></span>`}</div>
+      <div style="font-size:26px">${r.name?esc(r.name):"No answer"}</div>
+      <div class="quip">${esc(r.quip)}</div>
+      ${S.mode==="unlimited"&&r.tier==="miss"?`<div class="muted">${S.lives>0?S.lives+" "+(S.lives===1?"life":"lives")+" left.":"No lives left."}</div>`:""}
+      <div class="row" style="margin-top:6px"><button id="next">${nextLabel}</button>${S.mode==="unlimited"&&!last?`<button class="ghost" id="end">END RUN</button>`:""}</div>
+    </div></div>`;
+  $("next").focus();
+  $("next").onclick=()=>{ coachHide(); if(last) done(); else if(S.mode==="daily") goDaily(S.i+1); else if(S.mode==="tutorial") startPrompt(S.i+1); else { S.i++; playUnlimited(); } };
+  if($("end")) $("end").onclick=done;
+  tutorialMoment("reveal"+S.i);
+  if(S.perfectPending){ S.perfectPending=false; $("next").disabled=true; setTimeout(startZap,900); }
+}
+
+/* ---------- end screen ---------- */
+function done(){
+  S.phase="done"; hud(); chip.hidden=true;
+  const total=score(), daily=S.mode==="daily", tut=S.mode==="tutorial", unl=S.mode==="unlimited";
+  let best=0;
+  if(unl){ best=Math.max(store.get("fizzle:best")||0,total); store.set("fizzle:best",best); }
+  /* Pair each result with the prompt it was answered on, by id, so the answer lists always match. */
+  const played=S.results.map((r,k)=>({r,p:S.prompts.find(p=>p&&p.id===r.pid)||S.prompts[k]})).filter(x=>x.p&&x.p.id===x.r.pid);
+  panel.innerHTML=`
+    <p class="eyebrow">${daily?`DAY ${S.day} · ${esc(prettyDate(S.key))}`:tut?"TUTORIAL":"UNLIMITED RUN"}</p>
+    <h2>${S.stack.length} cards tall · ${total} points</h2>
+    ${daily&&S.zapped?`<p class="err" style="font-size:22px">A perfect stack? A wizard called it cheating and blasted it with a Lightning Bolt. Your score fizzled to zero.</p>`:""}
+    ${unl?`<p class="muted">${played.length} prompts · best run ${best} points</p>`:""}
+    <div class="list">${played.map(({r})=>`
+      <div class="li"><div style="min-width:0"><div class="q">${esc(r.prompt)}</div><div class="a">${r.name?esc(r.name):"—"}</div></div>
+        <div class="pts num c-${r.tier}">${TIERS[r.tier].pts}</div></div>`).join("")}
+    </div>
+    <div class="row">
+      ${daily&&SHOW_REPLAY?`<button class="ghost" id="replay" title="Testing only">REPLAY DAILY (TEST)</button>`:""}
+      ${daily?`<button id="share">SHARE RESULT</button><button class="ghost" id="cal">PREVIOUS CHALLENGES</button><button class="ghost" id="unl">PLAY UNLIMITED</button>${S.key!==S.today?`<button class="ghost" id="home">BACK TO TODAY</button>`:""}`
+        :tut?`<button id="tutDone">GO TO TODAY'S FIZZLE</button>`
+        :`<button id="unl">NEW UNLIMITED RUN</button><button class="ghost" id="home">BACK TO DAILY</button>`}
+      <span class="muted" id="nxt"></span>
+    </div>
+    <textarea id="shareBox" class="sharebox" readonly rows="4" aria-label="Your result, ready to copy" hidden></textarea>
+    ${daily?`<div class="board" id="board"><h3>How you stacked up</h3><p class="muted" id="bdMsg">Loading scores for this day…</p><div id="bdChart"></div></div>`:""}
+    <div class="browser">
+      <h3>Every answer</h3>
+      <div class="ctrl">
+        <select id="bp" aria-label="Prompt">${played.map(({p},k)=>`<option value="${k}">${k+1}. ${esc(p.text)}</option>`).join("")}</select>
+        <input id="bq" placeholder="Search cards…" aria-label="Search answers" spellcheck="false">
+      </div>
+      <div class="hint" id="bmeta"></div>
+      <div class="answers" id="bl"></div>
+    </div>`;
+  if($("unl")) $("unl").onclick=startUnlimited;
+  if($("home")) $("home").onclick=backToDaily;
+  if($("cal")) $("cal").onclick=calendar;
+  if($("tutDone")) $("tutDone").onclick=endTutorial;
+  if($("replay")) $("replay").onclick=replayDaily;
+  if($("share")) $("share").onclick=async()=>{
+    /* Fizzle #day, the score, then one square per prompt (no spoilers). */
+    const row=S.zapped?"⚡".repeat(S.results.length):S.results.map(r=>SHARE[r.tier]).join("");
+    const txt=`Fizzle #${S.day} 🪄\n${total}\n\n${row}`;
+    try{ await navigator.clipboard.writeText(txt); $("share").textContent="COPIED"; setTimeout(()=>{ if($("share")) $("share").textContent="SHARE RESULT"; },2000); }
+    catch(e){ const box=$("shareBox"); box.value=txt; box.hidden=false; box.focus(); box.select(); $("share").textContent="SELECTED · COPY IT"; }
+  };
+  const renderList=()=>{
+    const k=+$("bp").value, {p,r}=played[k]; if(!p) return;
+    const q=norm($("bq").value||""), rows=[];
+    const rankT={common:0,uncommon:1,rare:2,mythic:3,chase:4};
+    const order=[...p.pool.cards.keys()].map(i=>[i,tierOf(p,i)]).sort((a,b)=>rankT[a[1]]-rankT[b[1]]||a[0]-b[0]).map(x=>x[0]);
+    for(const i of order){
+      const c=p.pool.cards[i]; if(q&&!norm(c.n).includes(q)) continue;
+      const t=tierOf(p,i), you=r.idx===i||(r.idx===-1&&r.name===c.n);
+      rows.push(`<div class="ans${you?" you":""}"><span class="nm">${esc(c.n)}${isBanned(c.n)?' <span class="muted" title="Cards banned in Commander always score Uncommon">· banned in Commander</span>':""}${you?' <span class="muted">· your pick</span>':""}</span><span class="pt num c-${t}">${TIERS[t].label.toUpperCase()} · ${TIERS[t].pts}</span></div>`);
+    }
+    const more=p.pool.total-p.pool.cards.length;
+    $("bl").innerHTML=rows.join("")||`<div class="ans"><span class="muted">No cards match that search.</span><span></span></div>`;
+    $("bmeta").textContent=`${p.pool.total} CARDS FIT · CHASE: ${p.chases.map(i=>p.pool.cards[i].n.toUpperCase()).join(" & ")}`+(more>0?` · LOADING ${more} MORE FROM THE BULK BIN…`:"");
+    if(more>0&&p.pool.restTried&&!p.pool.loading) $("bmeta").textContent=$("bmeta").textContent.replace(/LOADING .*$/,`${more} MORE COULDN'T LOAD, ALL MYTHIC`);
+    if(more>0&&!p.pool.restTried) loadRest(p).then(()=>{ if(S.phase==="done"&&$("bp")&&played[+$("bp").value].p===p) renderList(); });
+  };
+  $("bp").onchange=renderList; $("bq").oninput=renderList; renderList();
+  clearInterval(S.lbT);
+  if(daily){ const key=S.key; leaderboard(total,key); S.lbT=setInterval(()=>{ if(S.phase==="done"&&S.mode==="daily"&&S.key===key&&$("bdChart")&&!document.hidden) leaderboard(total,key); else if(S.phase!=="done") clearInterval(S.lbT); },20000); }
+  tutorialMoment("done");
+  if(daily&&S.key===S.today){
+    const nx=()=>{ const el=$("nxt"); if(!el||S.phase!=="done"||S.mode!=="daily"||S.key!==S.today||el.textContent.startsWith("FIZZLE")) return;
+      const left=86400-nyClock(), h=Math.floor(left/3600), m=Math.floor(left%3600/60), s=left%60;
+      el.textContent=`Next Fizzle in ${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`; };
+    nx(); clearInterval(S.nxT); S.nxT=setInterval(nx,1000);
+  }
+}
+
+/* Fetch the rest of a big pool (past the first MAX_PAGES pages) for the end-screen list. */
+async function loadRest(p){
+  const pool=p.pool; pool.restTried=true;
+  pool.loading=(async()=>{
+    const url=pool.url||("/cards/search?order=edhrec&unique=cards&q="+encodeURIComponent("("+p.q+")"+BASE));
+    try{
+      let page=Math.floor(pool.cards.length/175)+1, data;
+      do{
+        data=await sf(url+"&page="+page);
+        if(!data) break;
+        for(const c of data.data) pool.cards.push(toCard(c));
+        page++;
+      }while(data.has_more&&pool.cards.length<pool.total);
+      pool.truncated=pool.cards.length<pool.total;
+    }catch(e){}
+    pool.loading=null;
+  })();
+  return pool.loading;
+}
+
+/* ---------- leaderboard (Supabase) ---------- */
+function playerId(){
+  let id=store.get("fizzle:player");
+  if(!id){
+    id=(self.crypto&&crypto.randomUUID)?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16);});
+    store.set("fizzle:player",id);
+  }
+  return id;
+}
+async function leaderboard(total,key){
+  const msg=$("bdMsg"), box=$("bdChart");
+  if(!LEADERBOARD.url||!LEADERBOARD.key){ msg.textContent="The leaderboard isn't connected yet. Add a Supabase URL and key at the top of fizzle.html."; return; }
+  const base=LEADERBOARD.url.replace(/\/$/,""), h={apikey:LEADERBOARD.key,"Content-Type":"application/json"};
+  /* New publishable keys (sb_publishable_…) go only in the apikey header; older anon keys also go in Authorization. */
+  if(!LEADERBOARD.key.startsWith("sb_")) h.Authorization="Bearer "+LEADERBOARD.key;
+  const postedKey="fizzle:posted:"+key, run=runOf(key);
+  if(!store.get(postedKey)&&run&&run.finishedOn===key){
+    try{
+      const r=await fetch(base+"/rest/v1/scores",{method:"POST",headers:{...h,Prefer:"return=minimal"},body:JSON.stringify({day:key,score:total,player:playerId()})});
+      if(r.ok||r.status===409) store.set(postedKey,true);
+    }catch(e){}
+  }
+  let rows;
+  try{
+    const r=await fetch(base+"/rest/v1/rpc/score_histogram",{method:"POST",headers:h,body:JSON.stringify({d:key})});
+    if(!r.ok) throw new Error(r.status); rows=await r.json();
+  }catch(e){ if($("bdMsg")) $("bdMsg").textContent="Couldn't reach the leaderboard right now."; return; }
+  if(!$("bdMsg")) return;
+  const STEPPTS=25, NB=700/STEPPTS+1, counts=new Array(NB).fill(0);
+  for(const row of rows){ const b=Math.min(NB-1,Math.max(0,Math.round(row.bucket/STEPPTS))); counts[b]+=Number(row.n)||0; }
+  const N=counts.reduce((a,b)=>a+b,0)||1, mine=Math.min(NB-1,Math.floor(total/STEPPTS));
+  let below=0; for(let b=0;b<mine;b++) below+=counts[b]; below+=counts[mine]/2;
+  const pct=Math.round(below/N*100);
+  const stamp=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+  msg.innerHTML=N<=1?`<span class="big2">You're the first stack of the day.</span>`:`<span class="big2">Higher than ${pct}% of players</span> <span class="muted">· ${N} stacks today · updated ${stamp}</span>`;
+  // smoothed curve
+  const k=[1,2,3,2,1], sm=counts.map((_,i)=>k.reduce((a,w,j)=>{const x=i+j-2;return a+(x>=0&&x<NB?counts[x]*w:0);},0)/9);
+  const VW=600,VH=170,PL=12,PR=12,PT=18,PB=26, mx=Math.max(...sm)||1;
+  const X=s=>PL+(s/700)*(VW-PL-PR), Y=v=>VH-PB-(v/mx)*(VH-PT-PB);
+  const pts=sm.map((v,i)=>[X(i*STEPPTS),Y(v)]);
+  let d=`M${pts[0][0]},${pts[0][1]}`;
+  for(let i=1;i<pts.length;i++){ const [x0,y0]=pts[i-1],[x1,y1]=pts[i],cx=(x0+x1)/2; d+=` C${cx},${y0} ${cx},${y1} ${x1},${y1}`; }
+  const area=d+` L${X(700)},${VH-PB} L${X(0)},${VH-PB} Z`, yx=X(total);
+  const ticks=[0,100,200,300,400,500,600,700].map(s=>`<text x="${X(s)}" y="${VH-8}" text-anchor="middle" style="fill:var(--dim);font:10px var(--f-label)">${s}</text>`).join("");
+  box.innerHTML=`<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Score distribution for today, your score marked at ${total}">
+    <line x1="${PL}" x2="${VW-PR}" y1="${VH-PB}" y2="${VH-PB}" style="stroke:var(--edge);stroke-width:2"/>
+    <path d="${area}" style="fill:var(--gold);fill-opacity:.18"/>
+    <path d="${d}" style="fill:none;stroke:var(--gold);stroke-width:3"/>
+    <line x1="${yx}" x2="${yx}" y1="${PT-6}" y2="${VH-PB}" style="stroke:var(--rose);stroke-width:3;stroke-dasharray:6 4"/>
+    <text x="${Math.min(VW-30,Math.max(30,yx))}" y="${PT-8}" text-anchor="middle" style="fill:var(--rose);font:11px var(--f-label)">YOU · ${total}</text>
+    ${ticks}</svg>`;
+}
+
+/* new day while the tab is open */
+setInterval(()=>{ if(dateKey()!==S.today&&S.mode==="daily"&&(S.phase==="intro"||S.phase==="done"||S.phase==="calendar")) location.reload(); },30000);
+
+/* ---------- pixel library scene ---------- */
+const cv=$("scene"), ctx=cv.getContext("2d"), bg=document.createElement("canvas"), tile=document.createElement("canvas"), H=216;
+let W=384, cam=0, tilePat=null;
+const FRAME={W:["#e8dfc0","#c9bd97"],U:["#3a7bd5","#2a5aa0"],B:["#5a4d63","#3a3042"],R:["#d0463b","#9b2f28"],G:["#3f8f4f","#2b6838"],M:["#d9a83a","#a87d22"],C:["#9aa3ab","#6f777f"]};
+const EDGE={common:["#2b2430","#14101a"],uncommon:["#c3ccd4","#7d8790"],rare:["#f2c84b","#a8801c"],mythic:["#f0753a","#a8441a"]};
+const BOOKS=["#6b2a35","#2f4a6b","#3e5a34","#7a5a2a","#4a2f5c","#8a3d2b","#2b5552","#5c4630","#7d6a3a"];
+const STEP=4;
+function rebuildStack(){ S.stack=[]; if(!S.zapped) for(const r of S.results) for(let k=0;k<TIERS[r.tier].cards;k++) S.stack.push(cardSprite(r,k,0)); eggSeen=new Set(EGGS.filter(e=>e.h<=S.stack.length).map(e=>e.h)); }
+function cardSprite(r,k,t0){ const j=rng(S.key+(r.name||"")+k+S.stack.length)(); return {c:r.c||"C",tier:r.tier,dx:Math.round(j*6-3),t0}; }
+function addCards(r){ const now=performance.now(), n=TIERS[r.tier].cards, gap=Math.max(10,Math.min(110,1500/n)); for(let k=0;k<n;k++) S.stack.push(cardSprite(r,k,now+k*gap)); }
+
+function resize(){
+  W=Math.max(110,Math.round(innerWidth/innerHeight*H)); cv.width=W; cv.height=H; bg.width=W; bg.height=H; paintBg();
+}
+function shelfColumn(g,bx,y0,y1,r){
+  g.fillStyle="#2e1c13"; g.fillRect(bx,y0,62,y1-y0);
+  g.fillStyle="#3b2418"; g.fillRect(bx,y0,3,y1-y0); g.fillRect(bx+59,y0,3,y1-y0);
+  for(let sy=y0+4;sy+36<=y1;sy+=36){
+    let x=bx+4;
+    while(x<bx+57){
+      const w=2+Math.floor(r()*4), h=18+Math.floor(r()*12);
+      if(r()<0.07){x+=w;continue;}
+      if(x+w>bx+58) break;
+      g.fillStyle=BOOKS[Math.floor(r()*BOOKS.length)]; g.fillRect(x,sy+32-h,w,h);
+      g.fillStyle="rgba(255,240,200,.14)"; g.fillRect(x,sy+32-h,1,h);
+      if(h>22){ g.fillStyle="rgba(242,181,60,.5)"; g.fillRect(x,sy+32-h+4,w,1); }
+      x+=w;
+    }
+    g.fillStyle="#4a2e1c"; g.fillRect(bx+3,sy+32,56,3); g.fillStyle="#22140d"; g.fillRect(bx+3,sy+35,56,1);
+  }
+}
+function paintBg(){
+  const r=rng("library");
+  // upper floors: a repeating tile of shelving with a balcony rail
+  const TH=144; tile.width=W; tile.height=TH; const t=tile.getContext("2d");
+  t.fillStyle="#1a1220"; t.fillRect(0,0,W,TH);
+  for(let x=0;x<W;x+=9){ t.fillStyle=x%18?"#1d1424":"#18101d"; t.fillRect(x,0,9,TH); }
+  for(let bx=2;bx<W;bx+=66) shelfColumn(t,bx,0,TH-10,rng("upper"+bx));
+  t.fillStyle="#6b4228"; t.fillRect(0,TH-10,W,4); t.fillStyle="#8a5a34"; t.fillRect(0,TH-10,W,1);
+  for(let x=7;x<W;x+=19){ t.fillStyle="#4a2e1c"; t.fillRect(x,TH-9,1,3); }
+  t.fillStyle="#2e1c13"; t.fillRect(0,TH-6,W,6); t.fillStyle="#22140d"; t.fillRect(0,TH-1,W,1);
+  for(let x=10;x<W;x+=48){ t.fillStyle="#3b2418"; t.fillRect(x,TH-6,6,6); }
+  tilePat=ctx.createPattern(tile,"repeat");
+  // ground floor
+  const g=bg.getContext("2d");
+  g.fillStyle="#1a1220"; g.fillRect(0,0,W,H);
+  for(let x=0;x<W;x+=9){ g.fillStyle=x%18?"#1d1424":"#18101d"; g.fillRect(x,0,9,H); }
+  const wx=Math.round(W/2-26), ww=52, wy=12, wh=104;
+  for(let bx=2;bx<W;bx+=66){ if(bx+62>wx-6&&bx<wx+ww+6) continue; shelfColumn(g,bx,6,H-34,r); }
+  g.fillStyle="#2a1a12"; g.fillRect(wx-4,wy+20,ww+8,wh-12);
+  for(let y=0;y<26;y++){ const half=Math.round(Math.sqrt(Math.max(0,1-((26-y)/26)**2))*(ww/2+4)); g.fillRect(wx+ww/2-half,wy+y-6,half*2,1); }
+  g.fillStyle="#1c2a4c";
+  for(let y=0;y<wh;y++){ const half=y<24?Math.round(Math.sqrt(Math.max(0,1-((24-y)/24)**2))*(ww/2)):ww/2; g.fillRect(wx+ww/2-half,wy+y-2,half*2,1); }
+  for(let k=0;k<26;k++){ g.fillStyle=k%5?"#8fa6d8":"#e8efff"; g.fillRect(wx+2+Math.floor(r()*(ww-4)),wy+8+Math.floor(r()*(wh-20)),1,1); }
+  g.fillStyle="#f2ecd2"; g.fillRect(wx+ww-18,wy+14,8,8); g.fillRect(wx+ww-19,wy+16,10,4); g.fillStyle="#1c2a4c"; g.fillRect(wx+ww-15,wy+14,4,5);
+  g.fillStyle="#2a1a12"; g.fillRect(wx+ww/2-1,wy,2,wh-2); g.fillRect(wx,wy+50,ww,2);
+  g.fillStyle="#4a2e1c"; g.fillRect(wx-6,wy+wh-4,ww+12,4);
+  g.fillStyle="rgba(140,170,230,.05)"; g.beginPath(); g.moveTo(wx,wy+wh); g.lineTo(wx+ww,wy+wh); g.lineTo(wx+ww+30,H-34); g.lineTo(wx-30,H-34); g.fill();
+  const ty=H-34; g.fillStyle="#5a3820"; g.fillRect(0,ty,W,6); g.fillStyle="#7a4e2c"; g.fillRect(0,ty,W,1);
+  g.fillStyle="#3c2414"; g.fillRect(0,ty+6,W,3);
+  g.fillStyle="#120c14"; g.fillRect(0,ty+9,W,H-ty-9);
+  for(let x=8;x<W;x+=Math.max(60,W/3)){ g.fillStyle="#3c2414"; g.fillRect(x,ty+9,5,H-ty-9); }
+  g.fillStyle="#4a2f5c"; g.fillRect(Math.round(W*0.78)-14,ty-5,28,5); g.fillStyle="#e9e1cc"; g.fillRect(Math.round(W*0.78)-13,ty-4,26,1);
+}
+function drawCard(x,y,c,tier,i,t){
+  let e, d;
+  if(tier==="chase"){ const h=(i*23+t/8)%360; e=`hsl(${h},95%,66%)`; d=`hsl(${(h+40)%360},80%,42%)`; }
+  else [e,d]=EDGE[tier]||EDGE.common;
+  const [f,fd]=FRAME[c]||FRAME.C;
+  ctx.fillStyle=d; ctx.fillRect(x,y,24,32);            // dark rim
+  ctx.fillStyle=e; ctx.fillRect(x,y+1,24,30);          // rarity edge
+  ctx.fillStyle=f; ctx.fillRect(x+2,y+3,20,27);        // color-identity frame
+  ctx.fillStyle=fd; ctx.fillRect(x+2,y+29,20,1);
+  ctx.fillStyle="#efe6d2"; ctx.fillRect(x+4,y+5,16,3);
+  ctx.fillStyle="#0d0a10"; ctx.fillRect(x+5,y+6,8,1);
+  ctx.fillStyle=fd; ctx.fillRect(x+4,y+9,16,9);
+  ctx.fillStyle="rgba(255,255,255,.18)"; ctx.fillRect(x+4,y+15,16,1); ctx.fillRect(x+9,y+11,4,4);
+  ctx.fillStyle="#e9e1cc"; ctx.fillRect(x+4,y+20,16,8);
+  ctx.fillStyle="#8d8576"; ctx.fillRect(x+6,y+22,11,1); ctx.fillRect(x+6,y+24,9,1); ctx.fillRect(x+6,y+26,10,1);
+}
+/* ---------- library life: clickable scenes up the shelves (h = stack height in cards) ----------
+   Each scene: h, side (0 left / 1 right), box (its clickable area, unscaled), cap, draw(x,y,t,span,st), poke(st,t).
+   st.p is the time of the last poke; scenes animate from t - st.p. */
+const P=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);};
+const GARDEN_H=588;                                   // the roof: a 595-card stack pokes into the garden
+const PERFECT=700;
+const LOOP=580;                                       // Unlimited repeats the library every this many cards
+const since=(st,t)=>t-st.p;
+const flame=(x,y,t,s=1)=>{ const f=Math.floor(t/90)%3; P(x,y-3*s-f,2*s,3*s+f,"#f2b53c"); P(x,y-s,2*s,s,"#fff3c4"); P(x-s,y-2*s,s,2*s,"#e9732f"); P(x+2*s,y-2*s+f%2,s,2*s,"#e9732f"); };
+/* An owl behind shuttered windows. owl = [body, belly, face]; arch gives the window a rounded top. */
+function owlWindow(o){
+  return {h:o.h, side:o.side, at:"shelf", ref:23, col:true, cx:12, closed:true, box:{x:-4,y:-6,w:32,h:30}, cap:o.cap,
+    poke(st,t){ st.open=!st.open; st.p=t; if(st.open){ tone(o.arch?392:330,.1,.22,"triangle",.07); tone(o.arch?311:262,.38,.3,"triangle",.07); } else tone(180,0,.08,"square",.05); },
+    draw(x,y,t,span,st){
+      const [body,belly,face]=o.owl;
+      const rows=yy=>o.arch&&yy<6?Math.round(Math.sqrt(Math.max(0,36-(6-yy)*(6-yy)))*2):24;
+      for(let yy=-2;yy<22;yy++){ const w=Math.min(28,rows(yy+2)+4); P(x+12-w/2,y+yy,w,1,"#2a1a12"); }
+      for(let yy=0;yy<20;yy++){ const w=Math.min(24,rows(yy)); P(x+12-w/2,y+yy,w,1,"#1c2a4c"); }
+      P(x+15,y+6,4,4,"#f2ecd2"); P(x+16,y+6,2,2,"#1c2a4c"); P(x+3,y+7,1,1,"#e8efff"); P(x+8,y+4,1,1,"#8fa6d8");
+      P(x+11,y,2,20,"#2a1a12"); P(x,y+10,24,2,"#2a1a12"); P(x-4,y+20,32,3,"#4a2e1c");
+      const op=st.open?Math.min(1,since(st,t)/300):1-Math.min(1,since(st,t)/300), sw=Math.round(11*(1-op));
+      for(let yy=0;yy<20;yy++){ const w=Math.min(24,rows(yy)), l=x+12-w/2, cut=Math.min(sw,Math.floor(w/2)); if(cut>0){ P(l,y+yy,cut,1,"#6b4a2a"); P(x+12+w/2-cut,y+yy,cut,1,"#6b4a2a"); } }
+      if(sw>3){ P(x+sw-2,y+4,1,14,"#4a2e1c"); P(x+24-sw+1,y+4,1,14,"#4a2e1c"); }
+      if(op>0.5){
+        const hoot=st.open&&since(st,t)<900, turn=hoot&&Math.floor(since(st,t)/220)%2, blink=Math.floor(t/160+o.h)%28===0;
+        P(x+2,y+11,7,9,body); P(x+3,y+10,2,2,body); P(x+6,y+10,2,2,body); P(x+3,y+15,5,4,belly);
+        if(o.heart){ P(x+3,y+11,5,4,face); P(x+5,y+11,1,1,body); }
+        if(o.spots){ P(x+4,y+16,1,1,"#2a2030"); P(x+6,y+17,1,1,"#2a2030"); P(x+8,y+13,1,1,"#2a2030"); }
+        if(turn) P(x+3,y+12,5,2,body);
+        else if(blink){ P(x+3,y+13,2,1,"#2a1a12"); P(x+6,y+13,2,1,"#2a1a12"); }
+        else { const eye=o.heart?"#1a1220":"#f2c84b"; P(x+3,y+12,2,2,eye); P(x+6,y+12,2,2,eye); P(x+4,y+13,1,1,"#0d0a10"); P(x+7,y+13,1,1,"#0d0a10"); }
+        P(x+5,y+14,1,1,"#e9732f");
+        if(hoot) P(x+10,y+9,4,1,"#e9e1cc");
+      }
+    }};
+}
+const EGGS=[
+  {h:20, side:1, at:"floor", ref:40, box:{x:-2,y:-20,w:22,h:62}, cap:"A goblin is dangling from the library ladder. Tip: you can poke things in the library.",
+    poke(st,t){ if(since(st,t)<4200) return; st.p=t; tone(660,0,.35,"square",.05,.4); tone(110,.5,.15,"triangle",.09); },
+    draw(x,y,t,span,st){
+      for(let k=0;k<8;k++) P(x+2,y-14+k*7,14,2,"#7a4e2c");
+      P(x+1,y-18,2,58,"#5a3820"); P(x+15,y-18,2,58,"#5a3820");
+      const d=since(st,t); let gy=0, sw=Math.round(Math.sin(t/380)*3), arm=true, dazed=false;
+      if(d<500){ gy=Math.round(17*(d/500)**2); sw=0; arm=false; }
+      else if(d<2700){ gy=17; sw=0; arm=false; dazed=true; }
+      else if(d<4200){ gy=Math.round(17*(1-(d-2700)/1500)); sw=0; arm=Math.floor(d/150)%2===0; }
+      const X=x+sw, Y=y+gy;
+      if(arm) P(X+12,Y+1,2,6,"#5f8f3a");
+      P(X+9,Y+6,7,6,"#5f8f3a"); P(X+7,Y+7,2,2,"#5f8f3a"); P(X+16,Y+7,2,2,"#5f8f3a");
+      if(dazed){ P(X+10,Y+8,1,1,"#0d0a10"); P(X+13,Y+8,1,1,"#0d0a10"); for(let k=0;k<3;k++){ const a=t/200+k*2.1; P(Math.round(X+12+Math.cos(a)*6),Math.round(Y+3+Math.sin(a)*2),1,1,"#f2c84b"); } }
+      else { P(X+10,Y+8,1,1,"#f2c84b"); P(X+13,Y+8,1,1,"#f2c84b"); }
+      P(X+11,Y+10,3,1,"#2b3a1a"); P(X+9,Y+12,7,6,"#6b3a24");
+      if(dazed){ P(X+7,Y+17,4,2,"#5f8f3a"); P(X+14,Y+17,4,2,"#5f8f3a"); }
+      else { P(X+9,Y+18,2,4+(Math.floor(t/300)%2),"#5f8f3a"); P(X+14,Y+18,2,4+(Math.floor(t/300+1)%2),"#5f8f3a"); }
+    }},
+  {h:55, side:0, at:"shelf", ref:0, box:{x:2,y:0,w:20,h:14}, cap:"A bat naps upside down on a shelf. Flying, lifelink, very sleepy.",
+    poke(st,t){ if(since(st,t)<3600) return; st.p=t; [2600,3000,2800].forEach((f,k)=>tone(f,k*.09,.05,"square",.03)); },
+    draw(x,y,t,span,st){
+      P(x,y,22,2,"#4a2e1c");
+      const d=since(st,t);
+      if(d<3600){
+        const a=d/3600*Math.PI*4, bx=Math.round(x+10+Math.sin(a)*22), by=Math.round(y+12-Math.abs(Math.sin(a/2))*16), w=Math.floor(t/70)%2;
+        P(bx,by,4,3,"#2a2030"); P(bx+1,by+1,1,1,"#d0463b"); P(bx+2,by+1,1,1,"#d0463b");
+        if(w){ P(bx-5,by-2,5,2,"#2a2030"); P(bx+4,by-2,5,2,"#2a2030"); } else { P(bx-5,by+2,5,2,"#2a2030"); P(bx+4,by+2,5,2,"#2a2030"); }
+        return;
+      }
+      const flap=Math.floor(t/140)%30<3;
+      P(x+10,y+2,1,2,"#1a1220"); P(x+12,y+2,1,2,"#1a1220");
+      P(x+9,y+4,5,7,"#2a2030"); P(x+10,y+9,3,2,"#3a2f42"); P(x+10,y+8,1,1,"#d0463b"); P(x+12,y+8,1,1,"#d0463b");
+      if(flap){ P(x+3,y+4,6,3,"#2a2030"); P(x+14,y+4,6,3,"#2a2030"); }
+      else { P(x+8,y+4,1,6,"#1f1826"); P(x+14,y+4,1,6,"#1f1826"); }
+    }},
+  owlWindow({h:95, side:1, owl:["#8a6a4a","#c9b08a","#8a6a4a"], arch:false,
+    cap:"Something is tapping at the shutters. Open the window and see who's scrying your library."}),
+  owlWindow({h:255, side:1, owl:["#e9e6e0","#ffffff","#cfcac2"], arch:true, spots:true,
+    cap:"Another window, another tapping. Snowy owls have a lot to say about your mana base."}),
+  owlWindow({h:390, side:0, owl:["#b88a54","#f2ead8","#f6efe2"], arch:true, heart:true,
+    cap:"A barn owl is waiting behind these shutters. It saw you misplay that last turn."}),
+  {h:140, side:0, wide:true, at:"shelf", ref:10, box:{x:0,y:-2,w:9999,h:14}, cap:"A squirrel races down the shelf. Where there's one, there's a token army.",
+    poke(st,t){ st.p=t; tone(1500,0,.04,"square",.03); tone(1800,.05,.04,"square",.03); },
+    draw(x,y,t,span,st){
+      const fast=since(st,t)<2200; st.pos=(st.pos||0)+(fast?2.4:0.45); st.pos%=(span+40);
+      const sx=Math.round(st.pos-20), hop=Math.floor(t/(fast?45:90))%2*(fast?2:1);
+      P(sx,y+3-hop,4,5,"#a06a32"); P(sx-1,y+1-hop,3,3,"#8a5a2b");
+      P(sx+3,y+5-hop,7,4,"#8a5a2b"); P(sx+9,y+3-hop,4,4,"#8a5a2b"); P(sx+11,y+2-hop,1,1,"#5a3820"); P(sx+11,y+4-hop,1,1,"#0d0a10");
+      P(sx+4,y+9-hop,2,1,"#5a3820"); P(sx+8,y+9-hop,2,1,"#5a3820"); P(sx+13,y+5-hop,2,2,"#7a5a2a");
+    }},
+  {h:185, side:0, at:"floor", ref:22, box:{x:-2,y:-8,w:22,h:30}, cap:"A spellbook rests on a lectern. Careful, it's a little flammable.",
+    poke(st,t){ if(since(st,t)<9000) return; st.p=t; for(let k=0;k<10;k++) tone(200+Math.random()*500,k*.08,.05,"sawtooth",.025); },
+    draw(x,y,t,span,st){
+      P(x+8,y+8,4,14,"#5a3820"); P(x+4,y+20,12,2,"#5a3820"); P(x+2,y+6,16,3,"#7a4e2c");
+      const d=since(st,t);
+      if(d>=9000||d<2000){
+        const burn=d<2000?d/2000:0, fade=d>=9000&&d<9600?(d-9000)/600:1;
+        ctx.save(); ctx.globalAlpha=fade;
+        const w=Math.round(8*(1-burn));
+        if(w>0){ P(x+10-w,y+1+Math.round(burn*4),w,5-Math.round(burn*4),"#e9e1cc"); P(x+10,y+1+Math.round(burn*4),w,5-Math.round(burn*4),"#d8cfb6"); P(x+9,y+1,2,5,"#6b2a35"); }
+        ctx.restore();
+        if(d<2000){ for(let k=0;k<4;k++) flame(x+4+k*3,y+2-Math.round(Math.sin(t/100+k)),t+k*40); P(x-4,y-14,28,20,"rgba(242,140,40,.12)"); }
+      } else if(d<4000){
+        for(let k=0;k<3;k++){ const s=(d-2000)/2000; P(Math.round(x+8+k*2+Math.sin(t/200+k)*2),Math.round(y-s*14-k*3),1,1,`rgba(160,150,160,${(0.6*(1-s)).toFixed(2)})`); }
+        P(x+5,y+5,10,1,"#3a3030");
+      } else P(x+5,y+5,10,1,"#3a3030");
+    }},
+  {h:225, side:1, at:"ceiling", ref:-22, box:{x:0,y:-22,w:24,h:34}, cap:"The chandelier creaks. Somebody nearby is holding a Shatter.",
+    poke(st,t){ st.p=t; [1568,1976,2349].forEach((f,k)=>tone(f,k*.07,.5,"triangle",.03)); },
+    draw(x,y,t,span,st){
+      const d=since(st,t), amp=3+(d<4500?9*(1-d/4500):0), sw=Math.round(Math.sin(t/(d<4500?260:700))*amp);
+      for(let k=0;k<6;k++) P(x+11+Math.round(sw*k/6),y-22+k*4,1,3,"#8a7a5a");
+      P(x+2+sw,y+4,20,2,"#a87d22"); P(x+5+sw,y+6,14,2,"#7a5a1a"); P(x+10+sw,y+8,4,3,"#a87d22");
+      for(let k=0;k<5;k++){ const cx=x+3+k*4+sw; P(cx,y,2,4,"#e6dcc0"); if(!(d<1200&&k%2)) P(cx,y-2-(Math.sin(t/110+k)>0.2?1:0),2,2,"#f2b53c"); P(cx-2,y-5,6,6,"rgba(242,181,60,.10)"); }
+    }},
+  {h:265, side:0, at:"floor", ref:27, box:{x:2,y:-14,w:16,h:40}, cap:"A grandfather clock ticks away. It's always somebody's upkeep.",
+    poke(st,t){ if(since(st,t)<2400) return; st.p=t; [523,659,784,1047].forEach((f,k)=>tone(f,k*.45,.6,"triangle",.05)); },
+    draw(x,y,t,span,st){
+      P(x+3,y-14,14,40,"#5a3820"); P(x+2,y-16,16,3,"#7a4e2c"); P(x+2,y+25,16,2,"#3b2418");
+      P(x+5,y-12,10,10,"#e9e1cc"); P(x+9,y-8,2,2,"#0d0a10");
+      const d=since(st,t), spin=d<2400?d/80:t/9000, a=spin, b=spin/12;
+      P(Math.round(x+10+Math.cos(a)*3),Math.round(y-7+Math.sin(a)*3),1,1,"#0d0a10");
+      P(Math.round(x+10+Math.cos(b)*2),Math.round(y-7+Math.sin(b)*2),1,1,"#6b2a35");
+      P(x+6,y,8,22,"#2e1c13");
+      const sw=Math.round(Math.sin(t/(d<2400?160:500))*3);
+      for(let k=0;k<14;k++) P(x+10+Math.round(sw*k/14),y+1+k,1,1,"#a87d22");
+      P(x+9+sw,y+15,3,3,"#f2c84b");
+      if(d<2400&&Math.floor(d/450)%2===0) P(x+1,y-18,18,2,"rgba(242,200,75,.35)");
+    }},
+  {h:305, side:1, at:"float", vx:-6, vw:38, box:{x:2,y:-10,w:22,h:30}, cap:"A Wizard is shelving books with a spell. Instant speed, of course.",
+    poke(st,t){ st.p=t; [784,988,1175,1568].forEach((f,k)=>tone(f,k*.05,.12,"triangle",.04)); },
+    draw(x,y,t,span,st){
+      const d=since(st,t), hop=d<500?-Math.round(Math.sin(d/500*Math.PI)*5):0, bob=Math.round(Math.sin(t/500)*2)+hop;
+      P(x+8,y-2+bob,6,2,"#2a4a8a"); P(x+9,y-5+bob,4,3,"#2a4a8a"); P(x+10,y-7+bob,2,2,"#2a4a8a"); P(x+12,y-8+bob,1,1,"#f2c84b");
+      P(x+8,y+bob,6,4,"#e6c9a8"); P(x+9,y+2+bob,1,1,"#0d0a10"); P(x+12,y+2+bob,1,1,"#0d0a10"); P(x+8,y+4+bob,6,3,"#e9e1cc");
+      P(x+6,y+4+bob,10,12,"#3a6ad0"); P(x+7,y+6+bob,8,1,"#f2c84b");
+      P(x+17,y-2+bob,1,18,"#7a4e2c"); P(x+16,y-4+bob,3,3,Math.floor(t/200)%2?"#7ef0ff":"#c38bff");
+      const speed=d<1500?250:900;
+      [0,1,2].forEach(k=>{ const a=t/speed+k*2.1; P(Math.round(x+11+Math.cos(a)*16),Math.round(y+6+Math.sin(a)*7),5,4,BOOKS[k*3]); });
+      if(d<900){ const r=d/900*22; for(let k=0;k<12;k++){ const a=k/12*Math.PI*2; P(Math.round(x+17+Math.cos(a)*r),Math.round(y-3+bob+Math.sin(a)*r),1,1,k%2?"#7ef0ff":"#ffd36e"); } }
+    }},
+  {h:345, side:0, at:"ceiling", ref:-10, box:{x:0,y:-10,w:22,h:34}, cap:"A spider drops in to say hi. It has reach.",
+    poke(st,t){ if(since(st,t)<3800) return; st.p=t; tone(2200,0,.15,"sine",.03,.5); },
+    draw(x,y,t,span,st){
+      for(let k=0;k<6;k++){ P(x,y-10+k*3,18-k*3,1,"rgba(220,220,235,.25)"); P(x+k*3,y-10,1,18-k*3,"rgba(220,220,235,.25)"); }
+      const dd=since(st,t); let d=Math.round(10+Math.sin(t/900)*8);
+      if(dd<3800) d=dd<300?Math.round(d*(1-dd/300)):dd<2800?0:Math.round(d*(dd-2800)/1000);
+      for(let k=0;k<d;k++) P(x+14,y-6+k,1,1,"rgba(220,220,235,.5)");
+      const sy=y-6+d;
+      P(x+12,sy,5,4,"#1a1220"); P(x+13,sy+1,1,1,"#d0463b"); P(x+15,sy+1,1,1,"#d0463b");
+      for(let k=0;k<3;k++){ P(x+10,sy+k,2,1,"#1a1220"); P(x+17,sy+k,2,1,"#1a1220"); }
+    }},
+  {h:380, side:1, at:"shelf", ref:20, box:{x:0,y:-2,w:22,h:26}, cap:"A globe of Dominaria. Give it a spin and pick a plane.",
+    poke(st,t){ st.p=t; tone(400,0,.6,"triangle",.03,2); },
+    draw(x,y,t,span,st){
+      P(x+7,y+18,8,2,"#7a4e2c"); P(x+10,y+14,2,4,"#7a4e2c"); P(x+3,y-1,1,16,"#a87d22"); P(x+3,y-1,8,1,"#a87d22");
+      P(x+5,y,12,14,"#2a5a9a"); P(x+4,y+2,14,10,"#2a5a9a");
+      const d=since(st,t), off=d<3000?Math.floor((d/40)*(1-d/6000)):Math.floor(t/600);
+      for(let k=0;k<5;k++){ const lx=x+4+((k*5+off)%14); P(lx,y+3+(k%3)*3,3,2,"#3f8f4f"); P(lx+1,y+2+(k%3)*3,1,1,"#3f8f4f"); }
+      P(x+4,y,1,14,"#1f4a7a"); P(x+17,y,1,14,"#1f4a7a"); P(x+7,y+2,2,1,"rgba(255,255,255,.4)");
+    }},
+  {h:415, side:0, at:"floor", ref:19, box:{x:-2,y:-2,w:26,h:22}, cap:"Somebody left their wizard's hat on the floor. Something under it is moving.",
+    poke(st,t){ if(since(st,t)<2600) return; st.p=t; tone(500,0,.08,"triangle",.04,1.6); for(let k=0;k<8;k++) tone(2400+Math.random()*900,.35+k*.07,.03,"square",.025); },
+    draw(x,y,t,span,st){
+      const d=since(st,t);
+      const lift=d<1100?Math.round(Math.min(1,d/180,(1100-d)/250)*10):0;
+      if(d>=150&&d<2600){
+        const run=Math.max(0,(d-350)/1600), sx=Math.round(x+8+run*run*90), step=Math.floor(t/50)%2;
+        if(sx<x+160){
+          P(sx,y+15,5,3,"#1a1220"); P(sx+3,y+14,2,2,"#1a1220"); P(sx+4,y+15,1,1,"#d0463b");
+          for(let k=0;k<3;k++){ P(sx-1-step,y+15+k,1,1,"#1a1220"); P(sx+5+step,y+16+k-1,1,1,"#1a1220"); }
+        }
+      } else if(d>=2600&&Math.floor(t/2500)%3===0) P(x+20,y+17,1,1,"#1a1220");     // a leg peeks out now and then
+      const hy=y-lift, tilt=lift>0?1:0;
+      P(x,hy+16,22,3,"#2a4a8a"); P(x+1,hy+18,20,1,"#1f3770");
+      P(x+5,hy+12,12,4,"#2a4a8a"); P(x+7,hy+8,8,4,"#2a4a8a"); P(x+9,hy+4,5,4,"#2a4a8a"); P(x+11+tilt,hy+1,3,3,"#2a4a8a"); P(x+14+tilt,hy,3,2,"#2a4a8a");
+      P(x+5,hy+13,12,1,"#f2c84b"); P(x+10,hy+9,1,1,"#f2c84b"); P(x+12,hy+5,1,1,"#f2c84b");
+    }},
+  {h:445, side:1, at:"float", box:{x:-3,y:-3,w:28,h:28}, cap:"A storm rattles the porthole. Somebody cast too many spells this turn.",
+    poke(st,t){ if(since(st,t)<1200) return; st.p=t; tone(70,.15,.9,"sawtooth",.07,.5); tone(1200,0,.05,"square",.04,.4); },
+    draw(x,y,t,span,st){
+      for(let yy=-3;yy<=24;yy++){ const half=Math.round(Math.sqrt(Math.max(0,144-((yy-10.5)*(yy-10.5))))); P(x+11-half-2,y+yy,half*2+4,1,"#7a5a2a"); }
+      const d=since(st,t), flash=d<600&&Math.floor(d/90)%2===0;
+      for(let yy=0;yy<21;yy++){ const half=Math.round(Math.sqrt(Math.max(0,100-((yy-10.5)*(yy-10.5))))); P(x+11-half,y+yy,half*2,1,flash?"#dfe8ff":"#232a40"); }
+      if(!flash) for(let k=0;k<6;k++){ const ry=Math.floor((t/40+k*7)%18); P(x+5+k*2,y+2+ry,1,2,"#5a7ab0"); }
+      if(d<600&&!flash){ P(x+12,y+3,1,4,"#fff3c4"); P(x+11,y+7,1,4,"#fff3c4"); P(x+12,y+11,1,3,"#fff3c4"); }
+      P(x+1,y+10,20,1,"#7a5a2a"); P(x+10,y,1,21,"#7a5a2a");
+    }},
+  {h:535, side:0, at:"floor", ref:22, box:{x:0,y:2,w:22,h:20}, cap:"That treasure chest looks harmless. It's probably fine.",
+    poke(st,t){ if(since(st,t)<1800) return; st.p=t; [140,120,140].forEach((f,k)=>tone(f,k*.35,.15,"square",.07)); },
+    draw(x,y,t,span,st){
+      const d=since(st,t), open=d<1800?Math.max(0,Math.sin(d/1800*Math.PI*3))*6:0;
+      P(x+1,y+12,20,10,"#7a4e2c"); P(x+1,y+16,20,1,"#a87d22"); P(x+9,y+14,4,4,"#f2c84b");
+      if(open>0.5){
+        P(x+2,y+11-open,18,Math.ceil(open)+1,"#2a0c14");
+        for(let k=0;k<6;k++){ P(x+3+k*3,y+11-open,2,2,"#efe6d2"); P(x+3+k*3,y+10,2,2,"#efe6d2"); }
+        P(x+8,y+10-Math.round(open/2),6,2,"#d0463b");
+      }
+      P(x,y+6-Math.round(open),22,6,"#8a5a2b"); P(x,y+6-Math.round(open),22,1,"#a87d22"); P(x+9,y+9-Math.round(open),4,3,"#f2c84b");
+      if(open>2){ P(x+6,y+7-Math.round(open),2,2,"#f2c84b"); P(x+14,y+7-Math.round(open),2,2,"#f2c84b"); }
+    }},
+  {h:470, side:0, at:"float", vx:-14, vw:52, box:{x:-14,y:-6,w:52,h:26}, cap:"A Thopter buzzes past. 1/1 colorless flier, extremely nosy.",
+    poke(st,t){ if(since(st,t)<2200) return; st.p=t; tone(500,0,.5,"square",.03,2.5); },
+    draw(x,y,t,span,st){
+      const d=since(st,t); let a=t/650, tx=Math.round(x+10+Math.cos(a)*22), ty2=Math.round(y+6+Math.sin(a*2)*6);
+      if(d<2200){ const q=d/2200*Math.PI*2; tx=Math.round(tx+Math.sin(q)*14); ty2=Math.round(ty2-Math.sin(q)*12+(1-Math.cos(q))*4); }
+      const w=Math.floor(t/(d<2200?35:70))%2;
+      P(tx,ty2,8,4,"#c9a24a"); P(tx+1,ty2+1,2,2,"#7ef0ff"); P(tx+6,ty2+1,4,1,"#a87d22");
+      if(w) P(tx+1,ty2-4,6,3,"rgba(220,230,240,.7)"); else P(tx+1,ty2+4,6,3,"rgba(220,230,240,.7)");
+      P(tx+7,ty2+3,3,2,"#a87d22");
+    }},
+  {h:562, side:1, at:"ceiling", ref:-14, vx:-2, vw:28, box:{x:-2,y:-16,w:28,h:40}, cap:"A hatch in the ceiling. Light leaks in. So might other things.",
+    poke(st,t){ if(since(st,t)<9000) return; st.p=t; for(let k=0;k<12;k++) tone(900+Math.random()*700,k*.25,.05,"sine",.03); },
+    draw(x,y,t,span,st,geo){
+      const fl=Math.round(geo&&geo.floor||22), fall=fl+10;
+      P(x,y-14,24,4,"#3b2418"); P(x+2,y-13,20,2,"#5a3820");
+      const g=0.10+0.04*Math.sin(t/600);
+      ctx.fillStyle=`rgba(255,240,190,${g.toFixed(3)})`; ctx.beginPath(); ctx.moveTo(x+2,y-10); ctx.lineTo(x+22,y-10); ctx.lineTo(x+40,y+fl); ctx.lineTo(x-16,y+fl); ctx.fill();
+      const d=since(st,t);
+      if(d<9000){
+        const pour=d<6000, w=pour?Math.min(3,1+Math.floor(d/1200)):0;
+        if(pour) for(let k=0;k<fall;k++){ if((k+Math.floor(t/60))%4) P(x+11+((k*7)%w),y-10+k,1,1,"#7ab4e8"); }
+        else for(let k=0;k<3;k++){ const dy=((t/4+k*17)%fall); if(d<7000) P(x+12,y-10+dy,1,2,"#7ab4e8"); }
+        const puddle=Math.round(Math.min(1,d/4000)*(d<6000?1:Math.max(0,1-(d-6000)/3000))*26);
+        if(puddle>0) P(x+12-puddle/2,y+fl-2,puddle,2,"#5a9ac8");
+        if(pour&&Math.floor(t/120)%2) P(x+9,y+fl-3,6,1,"#a8d0f0");
+      }
+    }},
+  {h:500, side:1, at:"floor", ref:23, vx:-8, vw:62, box:{x:-10,y:-8,w:60,h:36}, cap:"A brass dragon is curled up asleep between the stacks. Brass dragons love a good chat, if you dare wake one.",
+    poke(st,t){ if(since(st,t)<3200) return; st.p=t; tone(140,0,.9,"sawtooth",.08,.45); tone(90,.05,.9,"square",.05,.5); for(let k=0;k<14;k++) tone(300+Math.random()*500,.35+k*.06,.05,"sawtooth",.03); },
+    draw(x,y,t,span,st){
+      const B="#c9a24a", D="#8f6a26", L="#e6c97a", C="#b07a2a";
+      const d=since(st,t), awake=d<3200, lift=awake&&d<2600?-2:0, spread=awake&&d>250&&d<2400;
+      const sw=Math.round(Math.sin(t/(awake?180:900))*(awake?3:1));
+      P(x+34,y+16,6,3,B); P(x+39,y+18,5,3,B); P(x+43,y+20,6,3,B); P(x+48+sw,y+19,4,2,D); P(x+51+sw,y+18,2,2,D);
+      if(spread){ P(x+10,y-8,8,12,D); P(x+18,y-12,10,16,D); P(x+28,y-8,8,12,D); for(let k=0;k<3;k++) P(x+12+k*9,y-10+(k===1?-2:0),1,14,C); }
+      else { P(x+16,y+4,16,8,D); P(x+17,y+5,1,6,C); P(x+23,y+5,1,6,C); P(x+29,y+5,1,6,C); }
+      P(x+12,y+12,24,10,B); P(x+14,y+10,20,2,B); P(x+14,y+18,20,3,L);
+      P(x+14,y+21,3,2,D); P(x+29,y+21,3,2,D);
+      const hy=y+lift;
+      P(x+6,hy+8,9,6,B); P(x-2,hy+4,12,8,B); P(x-7,hy+7,6,4,B); P(x-7,hy+10,6,1,D);
+      P(x+5,hy-4,9,9,C); P(x+6,hy-6,2,2,C); P(x+9,hy-7,2,2,C); P(x+12,hy-6,2,2,C); P(x+7,hy-2,5,4,L);
+      P(x-6,hy+8,1,1,"#5a3a10");
+      if(awake) P(x+1,hy+6,2,2,"#ff6a2a"); else P(x+1,hy+7,3,1,"#5a3a10");
+      if(awake&&d>350&&d<1700){
+        const len=Math.min(36,Math.round((d-350)/12));
+        for(let k=0;k<len;k+=2){ const wob=Math.round(Math.sin(t/60+k)*1.5); P(x-9-k,hy+8+wob-Math.floor(k/12),2,2,k%4?"#f2b53c":"#e9732f"); if(k%6===0) P(x-9-k,hy+7+wob,1,1,"#fff3c4"); }
+      }
+      if(!awake) for(let k=0;k<3;k++){ const q=((t/1400)+k/3)%1; ctx.fillStyle=`rgba(239,230,210,${(0.7*(1-q)).toFixed(2)})`; const zx=Math.round(x-4-q*6), zy=Math.round(hy-2-q*14); ctx.fillRect(zx,zy,3,1); ctx.fillRect(zx+1,zy+1,1,1); ctx.fillRect(zx,zy+2,3,1); }
+    }},
+  {h:595, garden:true, cap:"You've ascended to the Lotus Garden! One of those lotuses looks... valuable."},
+  {h:630, sky:true, cap:"Above the garden, the stack climbs into open sky. Is this even legal?"},
+  {h:670, sky:true, cap:"You've punched through the clouds. Somebody up here is watching."}
+];
+let eggSeen=new Set(), eggTimer=0;
+const eggState=new Map();
+const stOf=(key,e)=>{ if(!eggState.has(key)) eggState.set(key,{p:-1e9,open:!(e&&e.closed)}); return eggState.get(key); };
+function showEgg(e){ const el=$("egg"); el.innerHTML=`<b>${e.garden?"THE LOTUS GARDEN":e.sky?"HIGHER STILL":"FOUND IN THE STACKS"}</b>${esc(e.cap)}`; el.classList.add("show"); clearTimeout(eggTimer); eggTimer=setTimeout(()=>el.classList.remove("show"),e.garden?7000:4200); if(e.garden) sfx.rare(); }
+/* Free space either side of the game panel, in canvas pixels: left of the card stack, right of the panel. */
+let lay={l0:2,l1:60,r0:300,r1:382};
+function updateLayout(sx){
+  const r=cv.getBoundingClientRect(), pr=panel.getBoundingClientRect(), k=W/r.width;
+  lay={l0:2,l1:sx-17,r0:Math.round((pr.right-r.left)*k)+4,r1:W-2};
+}
+/* Where a scene goes across the room, and at what size. Scenes stay out from behind the panel:
+   left-side scenes sit left of the card stack when they fit, otherwise everything goes right of the panel,
+   drawn at half size if double size won't fit. Owl windows centre on a whole bookcase when one fits. */
+function eggSpot(e){
+  if(W<=200) return {x:e.wide?0:(e.side?W-30:6),sc:1};
+  if(e.wide) return {x:0,sc:2};
+  const b=e.box, vx=e.vx!=null?e.vx:b.x, vw=e.vw||b.w;
+  const L={a:lay.l0,b:lay.l1}, R={a:lay.r0,b:lay.r1}, fits=(g,sc)=>g.b-g.a>=vw*sc;
+  let g, sc;
+  if(e.side===0&&fits(L,2)){ g=L; sc=2; }
+  else if(fits(R,2)){ g=R; sc=2; }
+  else if(e.side===0&&fits(L,1)){ g=L; sc=1; }
+  else { g=fits(R,1)?R:(R.b-R.a>=L.b-L.a?R:L); sc=1; }
+  let x=Math.round((g.a+g.b)/2-(vx+vw/2)*sc);
+  if(e.col){
+    let best=null;
+    for(let n=0;2+66*n+62<=W;n++){ const cx=2+66*n+31, wx=cx-Math.round(e.cx*sc);
+      if(wx+vx*sc>=g.a&&wx+(vx+vw)*sc<=g.b&&(!best||Math.abs(cx-(g.a+g.b)/2)<Math.abs(best.cx-(g.a+g.b)/2))) best={cx,wx}; }
+    if(best) x=best.wx;
+  }
+  x=Math.max(-Math.round(vx*sc),Math.min(W-Math.round((vx+vw)*sc),x));      // never off the edge of the screen
+  return {x,sc};
+}
+function eggX(e){
+  if(e.wide) return 0;
+  let x=W>200?Math.round(W*(e.side?0.76:0.5)):(e.side?W-30:6);
+  if(e.col&&W>200){                                   // centre on the nearest whole bookcase (columns start at 2, every 66px, 62 wide)
+    const sc=2, last=Math.floor((W-64)/66), n=Math.max(0,Math.min(last,Math.round((x-33)/66)));
+    x=2+66*n+31-Math.round(e.cx*sc);
+  }
+  return x;
+}
+/* Every visible scene, including Unlimited's repeats of the library above the first floor. */
+/* The library's storeys. The ground floor runs from the first ceiling (y=0) down to the long table;
+   each upper storey is one 144px tile: shelves with boards at +36/+72/+108, planks at +134, and the beam
+   above it (the next tile's floor) as its ceiling. */
+const STORY=144;
+function storyAt(ty,y){
+  if(y>=0) return {ceil:0,floor:ty,boards:[42,78,114,150]};
+  const top=-STORY*Math.ceil(-y/STORY);
+  return {ceil:top,floor:top+STORY-10,boards:[top+36,top+72,top+108]};
+}
+function placeEgg(e,ty,target,sc){
+  const g=storyAt(ty,target), b=e.box, topOf=y=>y+b.y*sc, botOf=y=>y+(b.y+b.h)*sc;
+  let y;
+  if(e.at==="floor") y=g.floor-e.ref*sc;
+  else if(e.at==="ceiling") y=g.ceil-e.ref*sc;
+  else if(e.at==="shelf"){
+    const fits=g.boards.map(bd=>bd-e.ref*sc).filter(yy=>topOf(yy)>=g.ceil+2&&botOf(yy)<=g.floor+2);
+    const opts=fits.length?fits:g.boards.map(bd=>bd-e.ref*sc);
+    y=opts.reduce((a,c)=>Math.abs(c-target)<Math.abs(a-target)?c:a);
+  }
+  else y=Math.round((g.ceil+g.floor)/2-(b.y+b.h/2)*sc);
+  return {y:Math.round(y),floor:g.floor};
+}
+function eggInstances(ty,visTop,visBot){
+  const out=[], loops=S.mode==="unlimited"?Math.max(0,Math.ceil(((ty-36-visTop)/STEP)/LOOP)):0;
+  for(let k=0;k<=loops;k++) for(const e of EGGS){
+    if(e.garden||e.sky) continue;
+    const target=ty-32-(e.h+k*LOOP)*STEP-4;
+    if(target-STORY>visBot||target+STORY<visTop) continue;
+    const {x,sc}=eggSpot(e), {y,floor}=placeEgg(e,ty,target,sc);
+    out.push({e,k,x,y,sc,floor,key:e.h+":"+k});
+  }
+  return out;
+}
+/* Scenes are drawn at double size on wider screens so they read as part of the room. */
+let eggVis=[];
+function drawEggs(t,ty,visTop,visBot){
+  eggVis=eggInstances(ty,visTop-STORY,visBot+STORY);
+  for(const v of eggVis){
+    ctx.save(); ctx.translate(v.x,v.y); ctx.scale(v.sc,v.sc);
+    v.e.draw(0,0,t,W/v.sc,stOf(v.key,v.e),{floor:(v.floor-v.y)/v.sc});
+    ctx.restore();
+  }
+}
+function eggAt(lx,ly){
+  const wy=ly-Math.round(cam);
+  for(const v of eggVis){
+    const b=v.e.box, x0=v.x+b.x*v.sc, y0=v.y+b.y*v.sc, x1=v.e.wide?W:x0+b.w*v.sc, y1=y0+b.h*v.sc;
+    if(lx>=x0&&lx<=x1&&wy>=y0&&wy<=y1) return v;
+  }
+  return null;
+}
+function canvasPoint(e){ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]; }
+function lotusAt(lx,ly){
+  if(!gardenOn()) return null; const wy=ly-Math.round(cam);
+  return gardenLotus.find(L=>lx>=L.x-6&&lx<=L.x+8&&wy>=L.y-9&&wy<=L.y+5)||null;
+}
+cv.addEventListener("pointerdown",e=>{
+  const pt=canvasPoint(e), L=lotusAt(...pt);
+  if(L){ e.preventDefault(); crackLotus(L,performance.now()); return; }
+  const v=eggAt(...pt); if(!v) return;
+  e.preventDefault(); v.e.poke(stOf(v.key,v.e),performance.now());
+});
+cv.addEventListener("pointermove",e=>{ const pt=canvasPoint(e); cv.style.cursor=(lotusAt(...pt)||eggAt(...pt))?"pointer":""; });
+/* A far-off castle on a hill, hazy with distance. */
+function drawCastle(t,gy){
+  const cx=Math.round(W*0.56), base=gy-12;
+  const hill=x=>Math.round(34*Math.max(0,Math.cos(x/90*Math.PI/2))**0.7);
+  for(let x=-90;x<=90;x++){ const h=hill(x); if(h>0) P(cx+x,base-h,1,h,"#8fa8b8"); }
+  for(let x=-150;x<=150;x+=1){ const h=Math.round(14*Math.cos(x/150*Math.PI/2)**2); if(h>0) P(cx-110+x,base-h,1,h,"#9fb4c0"); }
+  const c="#7d93a8", d="#6c8299", top=base-27;
+  P(cx-14,top-14,28,14,c);                                   // keep wall
+  for(let k=0;k<7;k++) P(cx-14+k*4,top-16,2,2,c);             // battlements
+  P(cx-22,top-22,8,22,d); P(cx+14,top-22,8,22,d);             // side towers
+  P(cx-23,top-26,10,4,d); P(cx+13,top-26,10,4,d);
+  P(cx-21,top-30,6,4,"#6a7f95"); P(cx+15,top-30,6,4,"#6a7f95"); P(cx-20,top-33,4,3,"#6a7f95"); P(cx+16,top-33,4,3,"#6a7f95");
+  P(cx-4,top-32,8,18,c); P(cx-5,top-36,10,4,c); P(cx-3,top-40,6,4,"#6a7f95"); P(cx-1,top-43,2,3,"#6a7f95");
+  P(cx,top-50,1,7,"#5a6a7a"); P(cx+1,top-50+(Math.floor(t/400)%2),5,3,"#d0463b");
+  P(cx-3,top-6,6,6,"#55657a");                               // gate
+  [[cx-19,top-16],[cx+17,top-16],[cx-1,top-26],[cx-9,top-10],[cx+7,top-10]].forEach(([x,y],k)=>P(x,y,2,2,Math.floor(t/900+k)%5?"#f2d48a":"#c9a85a"));
+  for(let x=-26;x<=26;x++){ const h=Math.min(hill(x),28); if(h>0) P(cx+x,base-h,1,h,"#8fa8b8"); }     // hill crest in front of the castle's base
+  for(let x=-26;x<=26;x+=3) P(cx+x,base-Math.min(hill(x),28),2,1,"#9fb6c4");
+}
+/* The black lotus: tap it for three blue mana, which float off into the sky. */
+let gardenLotus=[], manaOrbs=[];
+const lotusState=new Map();
+function crackLotus(L,t){
+  lotusState.set(L.k,{p:t});
+  [0,1,2].forEach(i=>manaOrbs.push({x:L.x+1,y:L.y-4,vx:(i-1)*0.5,vy:-1.6-i*0.15,born:t+500,seed:Math.random()*6}));
+  if(manaOrbs.length>30) manaOrbs.splice(0,manaOrbs.length-30);
+  tone(220,0,.3,"triangle",.05,.6); [784,988,1319].forEach((f,i)=>tone(f,.5+i*.12,.35,"sine",.06));
+}
+function drawMana(t){
+  for(const o of manaOrbs){
+    if(t<o.born){ continue; }
+    const age=(t-o.born)/1000;
+    if(age<2.2){ o.x+=o.vx; o.y+=o.vy; o.vy*=0.975; o.vx*=0.985; }
+    else { o.x+=Math.sin(t/1500+o.seed)*0.12; o.y+=Math.cos(t/1900+o.seed)*0.08; }
+    const x=Math.round(o.x), y=Math.round(o.y), pulse=Math.floor(t/400+o.seed)%2;
+    P(x-3,y-3,8,8,"rgba(90,150,255,.18)"); P(x-2,y-2,6,6,"rgba(90,150,255,.25)");
+    P(x-1,y-2,4,6,"#3a7bd5"); P(x-2,y-1,6,4,"#3a7bd5"); P(x,y-1,2,2,pulse?"#bfe0ff":"#8fc0ff"); P(x-1,y+2,4,1,"#2a5aa0");
+  }
+}
+/* The rooftop Lotus Garden, only above the daily library. */
+const gardenOn=()=>S.mode==="daily";
+const gardenY=ty=>ty-32-GARDEN_H*STEP;
+function drawGarden(t,ty,visTop){
+  const gy=gardenY(ty); if(gy+40<visTop) return;
+  const top=Math.min(visTop,gy-200);
+  for(let y=gy-160;y>top-12;y-=12){
+    const f=Math.min(1,(gy-160-y)/520), lerp=(a,b)=>Math.round(a+(b-a)*f);
+    P(0,y-12,W,12,`rgb(${lerp(91,30)},${lerp(134,24)},${lerp(196,72)})`);
+  }
+  if(top<gy-420) for(let k=0;k<40;k++){ const sx2=(k*97)%W, sy2=gy-700+((k*53)%300); if(sy2<gy-380&&Math.floor(t/400+k)%7) P(sx2,sy2,1,1,"#e8efff"); }
+  const sky=["#5b86c4","#6a93cb","#7aa0d2","#8eaed6","#a9bcd8","#c7c4d2","#e3c7c0","#f2c6a8","#f6cf9e"];
+  sky.forEach((c,k)=>P(0,gy-160+k*18,W,18,c));
+  P(Math.round(W*0.78)-8,gy-96,16,16,"#fff1c4"); P(Math.round(W*0.78)-10,gy-92,20,8,"#fff1c4");
+  for(let k=0;k<4;k++){ const cx=Math.round(((t/80+k*137)%(W+60))-30), cy2=gy-140+k*22; P(cx,cy2,18,3,"#f4f1ff"); P(cx+4,cy2-2,10,2,"#f4f1ff"); }
+  drawCastle(t,gy);
+  P(0,gy-12,W,10,"#3d7fa8"); P(0,gy-12,W,1,"#6aa6c8");
+  for(let x=0;x<W;x+=3) if((x*7)%11<3) P(x,gy-9+((x>>2)%3),2,1,"#5a9ac0");
+  P(0,gy-2,W,5,"#4f8f3a"); for(let x=1;x<W;x+=5) P(x,gy-4,1,2,"#6aa84a");
+  [Math.round(W*0.06),Math.round(W*0.93)].forEach((tx,k)=>{
+    P(tx,gy-30,4,30,"#6b4a2a"); P(tx-3,gy-26,3,2,"#6b4a2a"); P(tx+4,gy-22,4,2,"#6b4a2a");
+    [[-12,-44,14,10],[-2,-50,16,12],[6,-42,14,10],[-8,-36,22,8]].forEach(([dx,dy,w,h])=>P(tx+dx,gy+dy,w,h,"#f2a8c8"));
+    [[-10,-46],[2,-52],[10,-40],[-4,-38],[8,-48]].forEach(([dx,dy],j)=>P(tx+dx,gy+dy,2,2,(j+k)%2?"#ffd6e8":"#e486b0"));
+    const f=(t/2600+k*.4)%1; P(Math.round(tx-8+f*30),Math.round(gy-34+f*30),1,1,"#ffd6e8");
+  });
+  for(let x=4;x<W;x+=37){ P(x,gy-16,1,6,"#3f7a3a"); P(x+2,gy-18,1,8,"#4f8f3a"); P(x+2,gy-20,1,2,"#7a5a2a"); }
+  P(0,gy+3,W,20,"#3a3550"); for(let x=0;x<W;x+=8) for(let r=0;r<3;r++) P(x+(r%2)*4,gy+5+r*6,7,1,"#2a2540");
+  P(0,gy+23,W,2,"#2a1a12");
+  gardenLotus=[];
+  let darkK=-1, bestD=1e9; const want=(lay.l0+lay.l1)/2;
+  for(let x=10,k=0;x<W-6;x+=24,k++){ const lx=x+((k*13)%9), dd=Math.abs(lx-want); if(lx+6<lay.l1&&dd<bestD){ bestD=dd; darkK=k; } }
+  if(darkK<0) darkK=0;
+  for(let x=10,k=0;x<W-6;x+=24,k++){
+    const lx=x+((k*13)%9), ly=gy-12+((k*5)%3);
+    P(lx-4,ly+2,10,2,"#2f6b3a"); P(lx-3,ly+1,8,1,"#3f8f4f");
+    const bob=Math.round(Math.sin(t/700+k)*0.6), dark=k===darkK;
+    if(dark){
+      const ls=lotusState.get(k);
+      if(ls){ const d=t-ls.p;
+        if(d<500){ const j=Math.floor(t/40)%2; P(lx-4,ly-8,12,10,"rgba(122,160,255,.25)"); P(lx-3+j,ly-1,8,2,"#1a1220"); P(lx-2+j,ly-3,6,2,"#2a2033"); P(lx-1+j,ly-5,4,2,"#3a2f4a"); }
+        else if(d<1800){ const q=(d-500)/1300; for(let p=0;p<10;p++){ const px=lx-3+((p*5)%8)+Math.round(Math.sin(p)*q*3), py=ly-5+((p*3)%5)+Math.round(q*q*16); if(py<ly+6) P(px,py,1,1,["#1a1220","#2a2033","#3a2f4a"][p%3]); } }
+        continue;
+      }
+      gardenLotus.push({k,x:lx,y:ly});
+    }
+    const pet=dark?["#1a1220","#2a2033","#3a2f4a"]:["#f7d6e6","#fbe7f0","#ffffff"];
+    P(lx-3,ly-1+bob,8,2,pet[0]); P(lx-2,ly-3+bob,6,2,pet[1]); P(lx-1,ly-5+bob,4,2,pet[2]); P(lx,ly-6+bob,2,1,pet[2]);
+    P(lx,ly-2+bob,2,1,dark?"#c38bff":"#f2c84b");
+    if(Math.floor(t/300+k)%9===0) P(lx+3,ly-7+bob,1,1,"#fff8c4");
+  }
+  for(let k=0;k<8;k++){ const fx=Math.round((Math.sin(t/1300+k*1.7)*0.5+0.5)*W), fy=Math.round(gy-30-((t/40+k*23)%70)); if(Math.floor(t/200+k)%3) P(fx,fy,1,1,"#fff3a0"); }
+  drawMana(t);
+}
+const cloudY=ty=>ty-32-650*STEP;
+function drawClouds(t,ty,front){
+  const cy0=cloudY(ty);
+  for(let k=0;k<(front?5:14);k++){
+    const w=front?30:44+(k%4)*10, x=Math.round(((t/(front?50:120)+k*(front?173:61))%(W+w*2))-w), y=cy0-(front?30:0)-((k*37)%80);
+    const a=front?"rgba(255,255,255,.55)":"#eef2fb", b=front?"rgba(220,228,245,.45)":"#c9d3ea";
+    P(x,y,w,8,a); P(x+6,y-5,w-14,6,a); P(x+14,y-9,w-30>4?w-30:6,5,a); P(x,y+8,w,2,b);
+  }
+}
+/* The top of a perfect stack: a wizard who isn't impressed. */
+const zapTop=ty=>ty-32-(PERFECT-1)*STEP;
+function drawWizard(t,ty,sx,a){
+  const z=S.zap, bob=Math.round(Math.sin(t/450)*2), x=sx+38, y=zapTop(ty)-42+bob;
+  ctx.save(); ctx.globalAlpha=a;
+  P(x-6,y+30,24,3,"rgba(126,240,255,.25)");
+  P(x+3,y-12,8,3,"#6b2a8a"); P(x+5,y-16,5,4,"#6b2a8a"); P(x+7,y-19,3,3,"#6b2a8a"); P(x+9,y-21,2,2,"#6b2a8a"); P(x+6,y-14,2,1,"#f2c84b");
+  P(x+1,y-9,12,2,"#6b2a8a");
+  P(x+3,y-7,8,7,"#e6c9a8"); P(x+5,y-5,1,1,"#0d0a10"); P(x+9,y-5,1,1,"#0d0a10"); P(x+6,y-3,3,1,"#9b6a5a");
+  P(x+2,y,10,9,"#e9e1cc"); P(x+4,y+8,6,3,"#e9e1cc");
+  P(x,y+2,14,16,"#4a2a8a"); P(x+1,y+4,12,1,"#f2c84b"); P(x-2,y+16,18,6,"#4a2a8a"); P(x-1,y+21,16,2,"#3a1f6a");
+  const raised=z&&(z.state==="bolt"||(z.state==="talk"&&t-z.t>1900));
+  const staffX=x-5, staffTop=raised?y-14:y-4;
+  P(staffX,staffTop,2,24,"#7a4e2c"); P(staffX-1,staffTop-3,4,4,Math.floor(t/120)%2?"#7ef0ff":"#ffffff");
+  if(raised) for(let k=0;k<6;k++) P(staffX+Math.round(Math.cos(t/90+k)*6),staffTop+Math.round(Math.sin(t/90+k)*6),1,1,"#7ef0ff");
+  ctx.restore();
+  return {x,y,staffX,staffTop};
+}
+function drawBolt(fromX,fromY,toX,toY,t){
+  const r=rng("bolt"+Math.floor(t/60)); let x=fromX, y=fromY;
+  const steps=10;
+  for(let k=1;k<=steps;k++){
+    const nx=Math.round(fromX+(toX-fromX)*k/steps+(k<steps?(r()-.5)*14:0)), ny=Math.round(fromY+(toY-fromY)*k/steps);
+    const dx=nx-x, dy=ny-y, n=Math.max(Math.abs(dx),Math.abs(dy));
+    for(let j=0;j<=n;j++){ const px=Math.round(x+dx*j/n), py=Math.round(y+dy*j/n); P(px-1,py,3,1,"#7ef0ff"); P(px,py,1,1,"#ffffff"); }
+    x=nx; y=ny;
+  }
+}
+let debris=[];
+function shatterStack(ty,sx,visTop,visBot){
+  debris=[];
+  S.stack.forEach((c,i)=>{
+    const y=ty-32-i*STEP; if(y<visTop-40||y>visBot+40) return;
+    const burnt=Math.random()<.5;
+    debris.push({x:sx-12+c.dx,y,vx:(Math.random()-.5)*4,vy:-Math.random()*3.5-.5,c:burnt?"B":c.c,tier:burnt?"common":c.tier});
+  });
+}
+function placeBubble(wz){
+  const b=$("bubble"); if(!b||b.hidden) return;
+  const sc=innerHeight/H, x=wz.x*sc, y=(wz.y-6+Math.round(cam))*sc;
+  b.style.left=Math.max(16,Math.min(innerWidth-b.offsetWidth-16,x+20*sc))+"px";
+  b.style.top=Math.max(60,y-b.offsetHeight)+"px";
+}
+/* Starts once the 700th card lands: climb, the wizard talks, the bolt, then the fall back down. */
+function startZap(){ S.zap={state:"climb",t:performance.now()}; $("stageWrap").classList.add("gone"); chip.hidden=true; }
+function runZap(t,ty,sx,visTop,visBot,wz){
+  const z=S.zap; if(!z) return;
+  if(z.state==="climb"){
+    let landed=true; for(const c of S.stack) if(c.t0>t-400){ landed=false; break; }
+    const want=Math.max(0,Math.round(H*0.5)-zapTop(ty));
+    if(landed&&Math.abs(cam-want)<1.5){ z.state="talk"; z.t=t; $("bubble").hidden=false; sfx.tick(); }
+  }else if(z.state==="talk"){
+    placeBubble(wz);
+    if(t-z.t>3000){ z.state="bolt"; z.t=t; $("bubble").hidden=true; sfx.zap(); shatterStack(ty,sx,visTop,visBot); S.zapped=true; S.stack=[]; hud(); }
+  }else if(z.state==="bolt"){
+    if(t-z.t>2000){ z.state="fall"; z.t=t; }
+  }else if(z.state==="fall"){
+    if(cam<1){ S.zap=null; debris=[]; $("stageWrap").classList.remove("gone"); done(); }
+  }
+}
+function checkEggs(t){
+  if(!S.stack.length){ eggSeen.clear(); return; }
+  let landed=0; for(const c of S.stack) if(c.t0<=t-340) landed++;
+  for(const e of EGGS){
+    if((e.garden||e.sky)&&!gardenOn()) continue;
+    if(landed>=e.h&&!eggSeen.has(e.h)){ eggSeen.add(e.h); if(S.phase!=="intro") showEgg(e); }
+  }
+}
+const motes=Array.from({length:18},()=>({x:Math.random(),y:Math.random(),s:.02+Math.random()*.04}));
+function frame(t){
+  const ty=H-34, sx=W>200?Math.round(W*0.22):Math.round(W/2);
+  updateLayout(sx);
+  /* Follow only the cards that have started falling, and ease slowly so the climb is visible. */
+  let n=0; for(const c of S.stack) if(c.t0<=t) n++;
+  const topY=ty-32-Math.max(0,n-1)*STEP;
+  const target=Math.max(0,Math.round(H*0.5)-topY);
+  const frozen=S.zap&&(S.zap.state==="talk"||S.zap.state==="bolt");
+  if(!frozen){ const k=S.zap&&S.zap.state==="fall"?0.04:0.025; cam+=(target-cam)*k; if(Math.abs(target-cam)<0.3) cam=target; }
+  const cy=Math.round(cam);
+  ctx.save(); ctx.translate(0,cy);
+  if(cy>0&&tilePat){
+    const roof=gardenOn()?Math.max(-cy,gardenY(ty)+25):-cy;
+    if(roof<0){ ctx.fillStyle=tilePat; ctx.fillRect(0,roof,W,-roof); }
+  }
+  ctx.drawImage(bg,0,0);
+  for(const cx of [Math.round(W*0.06)+4,Math.round(W*0.94)-4]){
+    ctx.fillStyle="#3a2a20"; ctx.fillRect(cx-4,ty-2,9,2);
+    ctx.fillStyle="#e6dcc0"; ctx.fillRect(cx-1,ty-14,4,12);
+    const fl=Math.sin(t/120+cx)>0.3?1:0;
+    ctx.fillStyle="rgba(242,181,60,.10)"; ctx.fillRect(cx-9,ty-28,20,20);
+    ctx.fillStyle="#f2b53c"; ctx.fillRect(cx,ty-19-fl,2,4+fl);
+    ctx.fillStyle="#fff3c4"; ctx.fillRect(cx,ty-17,2,2);
+  }
+  ctx.fillStyle="rgba(0,0,0,.35)"; ctx.fillRect(sx-14,ty,28,1);
+  const visTop=-cy-40, visBot=H-cy+40;
+  if(gardenOn()){ drawGarden(t,ty,visTop); if(cloudY(ty)+40>visTop) drawClouds(t,ty,false); }
+  drawEggs(t,ty,visTop,visBot);
+  S.stack.forEach((c,i)=>{
+    if(c.t0>t) return;
+    let y=ty-32-i*STEP;
+    const e=Math.min(1,(t-c.t0)/340); if(e<1) y-=Math.round(170*(1-e)*(1-e));
+    if(y>visBot||y<visTop) return;
+    drawCard(sx-12+c.dx,y,c.c,c.tier,i,t);
+  });
+  if(gardenOn()&&cloudY(ty)+40>visTop) drawClouds(t,ty,true);
+  let wz=null;
+  if(S.zap&&S.zap.state!=="fall"){
+    const z=S.zap, a=z.state==="climb"?0.35:1;
+    wz=drawWizard(t,ty,sx,a);
+    if(z.state==="bolt"&&t-z.t<450&&Math.floor((t-z.t)/70)%2===0) drawBolt(wz.staffX,wz.staffTop,sx,zapTop(ty)+8,t);
+  }
+  for(const d of debris){ d.vy+=0.16; d.x+=d.vx; d.y+=d.vy; drawCard(Math.round(d.x),Math.round(d.y),d.c,d.tier,0,t); }
+  ctx.restore();
+  if(S.zap&&S.zap.state==="bolt"&&t-S.zap.t<320){ ctx.fillStyle=`rgba(230,250,255,${(0.75*(1-(t-S.zap.t)/320)).toFixed(3)})`; ctx.fillRect(0,0,W,H); }
+  runZap(t,ty,sx,visTop,visBot,wz);
+  checkEggs(t);
+  ctx.fillStyle="rgba(239,230,210,.35)";
+  for(const m of motes){ m.y-=m.s/H; if(m.y<0){m.y=1;m.x=Math.random();} ctx.fillRect(Math.floor(m.x*W+Math.sin(t/900+m.x*9)*3),Math.floor(m.y*(H-40)),1,1); }
+  if(S.phase==="answer"&&S.mode==="tutorial"){ const bar=$("tbar"); if(bar) bar.style.width="100%"; }
+  else if(S.phase==="answer"){
+    const left=Math.max(0,S.timerEnd-performance.now()), bar=$("tbar");
+    if(bar){ bar.style.width=(left/(SECONDS*1000)*100)+"%"; $("timer").classList.toggle("low",left<6000); }
+    if(left<=0) timeout(S.prompts[S.i]);
+  }
+  requestAnimationFrame(frame);
+}
+addEventListener("resize",resize);
+$("snd").onclick=()=>setSound(!SFX.on);
+let infoOpener=null;
+function openInfo(){
+  infoOpener=document.activeElement;
+  $("contact").innerHTML=CONTACT_EMAIL
+    ?`<p>Questions, bug reports or score removal requests:</p><div class="row"><span class="mail" id="mail">${esc(CONTACT_EMAIL)}</span><button class="ghost" id="copyMail" type="button">COPY</button></div>`
+    :`<p class="muted">A contact email is coming soon.</p>`;
+  if($("copyMail")) $("copyMail").onclick=async()=>{ try{ await navigator.clipboard.writeText(CONTACT_EMAIL); $("copyMail").textContent="COPIED"; }catch(e){ const r=document.createRange(); r.selectNodeContents($("mail")); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); } };
+  $("modal").hidden=false; $("closeInfo").focus();
+}
+function closeInfo(){ $("modal").hidden=true; if(infoOpener&&infoOpener.focus) infoOpener.focus(); }
+$("infoBtn").onclick=openInfo;
+$("tutBtn").onclick=startTutorial;
+$("coachNext").onclick=coachNext;
+$("coachSkip").onclick=endTutorial;
+$("coachX").onclick=endTutorial;
+addEventListener("resize",()=>coachPlace()); $("closeInfo").onclick=closeInfo;
+$("modal").addEventListener("click",e=>{ if(e.target.id==="modal") closeInfo(); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("modal").hidden) closeInfo(); });
+setSound(store.get("fizzle:sound")!==false);
+resize(); intro(); requestAnimationFrame(frame); boot();
+</script>
+</body>
+</html>
