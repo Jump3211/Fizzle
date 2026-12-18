@@ -274,6 +274,9 @@ button.cal-cell:active{transform:translateY(1px);box-shadow:inset 0 0 0 2px var(
 
 <script>
 "use strict";
+/* ==== SHARED START ==== */
+/* Everything between SHARED START and SHARED END is also run by build/build.mjs, the nightly data builder,
+   so the website's prebuilt data always matches the game's own rules. Keep page and DOM code out of it. */
 /* ---------- config ---------- */
 const TZ = "America/New_York";
 const LAUNCH = Date.UTC(2026, 10, 2);           // puzzle #1 = Nov 2 2026
@@ -1197,6 +1200,10 @@ async function keywordRecent(b,day){
 }
 async function firstPage(b,day){
   if(poolMem.has(b.id)) return {cached:poolMem.get(b.id)};
+  /* The website's nightly build already has this prompt's cards: use them instead of asking Scryfall. */
+  const pre=await prebuiltPool(b);
+  if(pre===null) return {page:null};
+  if(pre){ poolMem.set(b.id,pre); return {cached:pre}; }
   const c=store.get("fizzle:pool:"+b.id);
   if(c&&c.day===day&&c.v===7){ poolMem.set(b.id,c); return {cached:c}; }
   try{
@@ -1272,6 +1279,8 @@ function pickChases(pool,seed){
 /* Cards banned in Commander always score Uncommon. */
 let cmdrBans=new Set();
 async function loadCommanderBans(day){
+  const ix=await DATA.indexP;
+  if(ix&&Array.isArray(ix.cmdrBans)){ cmdrBans=new Set(ix.cmdrBans); return; }
   const ck="fizzle:cmdrbans", c=store.get(ck);
   if(c&&c.day===day){ cmdrBans=new Set(c.names); return; }
   const names=[]; let page=await sf("/cards/search?q="+encodeURIComponent("banned:commander"));
@@ -1299,6 +1308,46 @@ const isNamePrompt=p=>/(^|\W)name:/.test(p.q);
 function typoClose(text,name){
   const q=norm(text);
   return faces(name).some(f=>{ const n=norm(f); return n===q||lev(q,n,2)<=2; });
+}
+/* Difficulty by how many cards answer the prompt. A daily has 3 easy, 3 medium and 1 hard prompt, in a shuffled order,
+   and Unlimited deals prompts in the same 3-3-1 mix, every seven prompts, in a shuffled order. */
+const DIFF={easy:300,medium:80};                   // 300+ answers easy, 80-299 medium, 25-79 hard
+const diffOf=n=>n>=DIFF.easy?"easy":n>=DIFF.medium?"medium":"hard";
+const DAILY_MIX={easy:3,medium:3,hard:1};
+const MIX_SLOTS=Object.entries(DAILY_MIX).flatMap(([d,n])=>Array(n).fill(d));
+/* Tutorial prompts: a friendly counterspell prompt first, then two from the main bank. */
+const TUTORIAL=[{id:"t-counter",text:"Name a counterspell",q:'(t:instant or t:sorcery) o:"counter target"'},"ct-dino","equip"];
+/* ==== SHARED END ==== */
+
+/* ---------- prebuilt data from the website ----------
+   Every night a GitHub Action (build/build.mjs) asks Scryfall for every prompt's cards and publishes them
+   next to this page in data/. The game reads those files first, so players don't each download from Scryfall.
+   If a file is missing (opened from your computer, a new prompt not built yet, or the build failed),
+   the game falls back to asking Scryfall itself, exactly as before. */
+async function getData(path,fresh){
+  if(location.protocol==="file:") return null;
+  try{ const r=await fetch(path,fresh?{cache:"no-cache"}:undefined); if(!r.ok) return null; return await r.json(); }
+  catch(e){ return null; }
+}
+const DATA={};
+DATA.indexP=getData("data/index.json",true).then(x=>DATA.index=(x&&x.prompts)?x:null);
+DATA.plansP=getData("data/plans.json",true).then(x=>(x&&typeof x==="object")?x:{});
+/* undefined = not prebuilt (ask Scryfall), null = prebuilt and too small to play, otherwise the pool. */
+async function prebuiltPool(b){
+  const ix=await DATA.indexP; if(!ix) return undefined;
+  const e=ix.prompts[b.id]; if(!e||e.q!==b.q) return undefined;   // new or edited prompt: not built yet
+  if(e.total<MIN_POOL) return null;
+  const pool=await getData("data/pools/"+encodeURIComponent(b.id)+".json?b="+encodeURIComponent(ix.built));
+  return pool&&Array.isArray(pool.cards)?pool:undefined;
+}
+const inBank=id=>BANK.some(b=>b.id===id);
+/* A day's seven prompts as published by the website: today's and tomorrow's come with their cards included. */
+async function prebuiltDay(key){
+  const d=await getData("data/daily/"+key+".json",true);
+  if(d&&Array.isArray(d.plan)&&d.plan.length===7&&d.plan.every(inBank)) return d;
+  const plans=await DATA.plansP, p=plans[key];
+  if(Array.isArray(p)&&p.length===7&&p.every(inBank)) return {plan:p};
+  return null;
 }
 
 /* ---------- sound (synthesized, no files) ---------- */
@@ -1376,12 +1425,6 @@ function hud(){
 const runOf=key=>store.get("fizzle:run:"+key);
 const runDone=run=>!!(run&&run.results&&run.results.length===7&&run.results.every(r=>r.pid&&BANK.some(b=>b.id===r.pid)));
 /* Works out a day's seven prompts (from page one of each candidate), then finishes loading them in the background. */
-/* Difficulty by how many cards answer the prompt. A daily has 3 easy, 3 medium and 1 hard prompt, in a shuffled order,
-   and Unlimited deals prompts in the same 3-3-1 mix, every seven prompts, in a shuffled order. */
-const DIFF={easy:300,medium:80};                   // 300+ answers easy, 80-299 medium, 25-79 hard
-const diffOf=n=>n>=DIFF.easy?"easy":n>=DIFF.medium?"medium":"hard";
-const DAILY_MIX={easy:3,medium:3,hard:1};
-const MIX_SLOTS=Object.entries(DAILY_MIX).flatMap(([d,n])=>Array(n).fill(d));
 const totalOfPage=f=>f.cached?f.cached.total:(f.page?f.page.total_cards:0);
 async function prepareDay(key,onFrac){
   if(S.days[key]) return S.days[key];
@@ -1390,11 +1433,18 @@ async function prepareDay(key,onFrac){
   const tick=()=>onFrac&&onFrac(0.3*Math.min(1,firstDone/firstWant)+0.7*restDone/restTotal);
   const totalOf=f=>f.cached?f.cached.total:(f.page?f.page.total_cards:0);
   let chosen=[];
-  const plan=store.get("fizzle:plan:"+key), planOk=Array.isArray(plan)&&plan.length===7&&plan.every(id=>BANK.some(b=>b.id===id));
-  if(done7||planOk){
+  const plan=store.get("fizzle:plan:"+key), planOk=Array.isArray(plan)&&plan.length===7&&plan.every(inBank);
+  const started=!done7&&run&&Array.isArray(run.results)&&run.results.some(Boolean);
+  /* Which seven prompts: a finished day keeps its answers' prompts, a half-played day keeps the prompts it started with,
+     otherwise the website's published plan (the same for every player), otherwise a plan saved on this device. */
+  let ids=done7?run.results.map(r=>r.pid):(started&&planOk)?plan:null;
+  const pre=await prebuiltDay(key), inline=(pre&&pre.pools)||{};
+  if(!ids&&pre){ ids=pre.plan; store.set("fizzle:plan:"+key,ids); }
+  if(!ids&&planOk) ids=plan;
+  if(ids){
     /* A finished or started day is rebuilt from the exact prompts it was dealt, in the same order. */
-    const picks=(done7?run.results.map(r=>r.pid):plan).map(id=>BANK.find(b=>b.id===id));
-    const firsts=await Promise.all(picks.map(b=>firstPage(b,S.today).then(f=>{ firstDone++; tick(); return f; })));
+    const picks=ids.map(id=>BANK.find(b=>b.id===id));
+    const firsts=await Promise.all(picks.map(b=>(inline[b.id]&&inline[b.id].cards?Promise.resolve({cached:inline[b.id]}):firstPage(b,S.today)).then(f=>{ firstDone++; tick(); return f; })));
     chosen=picks.map((b,k)=>({b,f:firsts[k]}));
   } else {
     /* Work through the day's shuffled bank in batches until each difficulty quota is filled. */
@@ -1492,6 +1542,7 @@ function setLoad(frac){
 async function boot(){
   store.purge(S.today);
   S.bansP=loadCommanderBans(S.today).catch(()=>{});
+  DATA.indexP.then(()=>prewarmUnlimited()).catch(()=>{});
   try{
     const D=await prepareDay(S.today,setLoad);
     if(S.phase==="intro"&&S.mode==="daily"&&S.key===S.today){
@@ -1563,7 +1614,37 @@ function calendar(){
    parallel and sorted into easy / medium / hard piles; prompts are dealt in rounds of seven (3 easy, 3 medium,
    1 hard, shuffled), each one's cards loading in the background while you play the earlier ones. */
 const U_AHEAD=10;
-function resetUnlimited(){ S.u={ready:[],piles:{easy:[],medium:[],hard:[]},filling:false,fails:0}; S.uQueue=shuffle(BANK,Math.random); S.uSlots=[]; }
+function resetUnlimited(){
+  S.u={ready:[],piles:{easy:[],medium:[],hard:[]},filling:false,fails:0}; S.uQueue=shuffle(BANK,Math.random); S.uSlots=[];
+  /* With the website's index, every prompt's size is already known, so the piles are filled straight away
+     and only prompts the nightly build hasn't seen yet need checking with Scryfall. */
+  const ix=DATA.index; if(!ix) return;
+  const rest=[];
+  for(const b of S.uQueue){ const e=ix.prompts[b.id]; if(e&&e.q===b.q){ if(e.total>=MIN_POOL) S.u.piles[diffOf(e.total)].push({b,f:null}); } else rest.push(b); }
+  S.uQueue=rest;
+}
+/* Deal the next prompt from the piles in the 3-3-1 mix and start loading its cards. False if the piles are empty. */
+function dealOne(){
+  if(!S.uSlots.length) S.uSlots=shuffle(MIX_SLOTS,Math.random);
+  const want=S.uSlots[0], piles=S.u.piles;
+  const d=piles[want].length?want:["easy","medium","hard"].find(x=>piles[x].length);   // rare fallback: any difficulty
+  if(!d) return false;
+  S.uSlots.shift();
+  const {b,f}=piles[d].shift(), seed=S.runSeed;
+  const pr=(f?completePool(b,f,S.today):loadPool(b,S.today)).then(async pool=>{ await S.bansP; return makePrompt(b,pool,"u-"+seed+"-"+b.id); });
+  pr.catch(()=>{});
+  S.u.ready.push(pr);
+  return true;
+}
+/* Set up an Unlimited run in the background as soon as the page loads, so pressing Unlimited starts at once. */
+function prewarmUnlimited(){
+  if(!DATA.index||S.uWarm||S.mode==="unlimited") return;
+  const keep=[S.u,S.uSlots,S.uQueue,S.runSeed];
+  S.runSeed=String(Math.random()); resetUnlimited();
+  for(let k=0;k<U_AHEAD&&dealOne();k++);
+  S.uWarm={u:S.u,uSlots:S.uSlots,uQueue:S.uQueue,runSeed:S.runSeed};
+  [S.u,S.uSlots,S.uQueue,S.runSeed]=keep;
+}
 async function uScan(){
   if(!S.uQueue.length) S.uQueue=shuffle(BANK,Math.random);
   const batch=S.uQueue.splice(0,12);
@@ -1581,13 +1662,7 @@ async function uFill(tok){
       const want=S.uSlots[0], piles=S.u.piles;
       for(let tries=0;!piles[want].length&&tries<4&&tok===S.token;tries++) await uScan();
       if(tok!==S.token) return;
-      const d=piles[want].length?want:["easy","medium","hard"].find(x=>piles[x].length);   // rare fallback: any difficulty
-      if(!d){ await uScan(); continue; }
-      S.uSlots.shift();
-      const {b,f}=piles[d].shift();
-      const pr=completePool(b,f,S.today).then(async pool=>{ await S.bansP; return makePrompt(b,pool,"u-"+S.runSeed+"-"+b.id); });
-      pr.catch(()=>{});
-      S.u.ready.push(pr);
+      if(!dealOne()) await uScan();
     }
   } finally { S.u.filling=false; }
 }
@@ -1603,7 +1678,9 @@ async function nextUnlimitedPrompt(){
 function startUnlimited(){
   newToken();
   S.mode="unlimited"; S.zapped=false; S.results=[]; S.prompts=[]; S.stack=[]; S.lives=LIVES; S.i=0; cam=0;
-  S.runSeed=String(Math.random()); resetUnlimited(); S.uNext=nextUnlimitedPrompt();
+  if(S.uWarm){ ({u:S.u,uSlots:S.uSlots,uQueue:S.uQueue,runSeed:S.runSeed}=S.uWarm); S.uWarm=null; }
+  else { S.runSeed=String(Math.random()); resetUnlimited(); }
+  S.uNext=nextUnlimitedPrompt();
   playUnlimited();
 }
 async function playUnlimited(){
@@ -1640,8 +1717,6 @@ function backToDaily(){
 }
 
 /* ---------- tutorial ---------- */
-/* Tutorial prompts: a friendly counterspell prompt first, then two from the main bank. */
-const TUTORIAL=[{id:"t-counter",text:"Name a counterspell",q:'(t:instant or t:sorcery) o:"counter target"'},"ct-dino","equip"];
 async function startTutorial(){
   closeInfo(); const tok=newToken();
   S.mode="tutorial"; S.zapped=false; S.results=[]; S.prompts=[]; S.stack=[]; S.i=0; cam=0; S.tutSeen={}; S.phase="countdown"; hud(); chip.hidden=true;
